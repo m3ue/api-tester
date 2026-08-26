@@ -44,20 +44,22 @@ Use these settings when adding a server in the m3u-tv app (or any Xtream player)
 
 ## What the API returns
 
-| Type       | Count | Source                                                         |
-|------------|-------|----------------------------------------------------------------|
-| Live TV    | 10    | 5 rotating HLS test streams (Apple, Mux, THEOplayer)          |
-| VOD/Movies | 8     | Blender open movies — mix of direct MP4 and HLS, public domain |
-| Series     | 3     | Blender films split into episodes (HLS)                        |
+| Type       | Count | Source                                                                 |
+|------------|-------|-------------------------------------------------------------------------|
+| Live TV    | 10    | 5 rotating HLS test streams (Apple, Mux, THEOplayer)                   |
+| VOD/Movies | 8     | Real Blender Foundation open movies, each playing its own real content |
+| Series     | 3     | "Blender Open Movies" episodes match VOD titles 1:1; the other 2 series are fictional test data reusing the same rotating HLS pool as live TV |
 
 **Categories:**
 - Live: News, Sports, Entertainment, Kids, Documentary
 - VOD: Action, Animation, Short Films, Sci-Fi
 - Series: Drama, Comedy, Animation
 
-**EPG:** Generated dynamically — always shows a populated 8-day guide.
+**EPG:** Generated dynamically - always shows a populated 8-day guide.
 
-**Live stream note:** Live channels cycle across 5 distinct HLS test streams (Apple fMP4, Mux pts_shift, Mux x36xhzz, THEOplayer BBB, THEOplayer Elephants Dream). Big Buck Bunny VOD serves a real 64 MB MP4 direct from the Blender Foundation CDN.
+**Live stream note:** Live channels cycle across 5 distinct HLS test streams (Apple fMP4, Mux pts_shift, Mux x36xhzz, THEOplayer BBB, THEOplayer Elephants Dream) and use procedurally generated (not downloaded) channel logos - see [app/icons.py](app/icons.py).
+
+**VOD/series note:** Every VOD title and every episode in the "Blender Open Movies" series now streams its own actual film - Big Buck Bunny and Elephants Dream via THEOplayer's official HLS mirrors, the rest (Sintel, Tears of Steel, Spring, Sprite Fright, Coffee Run, Cosmos Laundromat) as direct MP4 from Internet Archive. Titles no longer play arbitrary/mismatched content. `download.blender.org` (formerly used for the Big Buck Bunny MP4) is currently behind a Cloudflare JS challenge that blocks plain HTTP clients, so it's no longer used as a source.
 
 ---
 

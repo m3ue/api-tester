@@ -35,12 +35,11 @@ _HLS_MUX_BBB = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
 _HLS_THEO_BBB = "https://cdn.theoplayer.com/video/big_buck_bunny/big_buck_bunny.m3u8"
 _HLS_THEO_ED = "https://cdn.theoplayer.com/video/elephants-dream/playlist.m3u8"
 
-# Big Buck Bunny 320×180 MP4 (64 MB) — Blender Foundation CDN, CC BY 3.0
-_MP4_BBB = (
-    "https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4"
-)
-
-# Pool used for live channels and less-specific VOD entries
+# Pool used for live channels only (VOD/series now point at matching content -
+# see _SOURCES below. download.blender.org, formerly used for the Big Buck
+# Bunny MP4, is now sitting behind a Cloudflare JS challenge that a player's
+# plain HTTP GET can't pass, so that source is gone; THEOplayer's HLS copy
+# below is used instead).
 _HLS_POOL = [
     _HLS_APPLE_FHLS,
     _HLS_MUX_PTS,
@@ -143,6 +142,55 @@ def _art_poster(key: str, width: int = 500) -> str:
 def _art_backdrop(key: str, width: int = 1280) -> str:
     h, f = _ART[key]["backdrop"]
     return _wiki(h, f, width)
+
+
+# ---------------------------------------------------------------------------
+# Real playback sources - each Blender film's own video, not a generic test
+# stream, so what plays actually matches the title/poster/plot shown.
+# Big Buck Bunny and Elephants Dream have official HLS copies on THEOplayer's
+# CDN (already confirmed reliable elsewhere in this file). The rest are
+# served as direct MP4 from Internet Archive, which supports HTTP range
+# requests (needed for seeking) and, unlike download.blender.org, isn't
+# behind a Cloudflare bot challenge that would block a player's plain GET.
+# ---------------------------------------------------------------------------
+
+_SOURCES: dict[str, str] = {
+    "big_buck_bunny": _HLS_THEO_BBB,
+    "elephants_dream": _HLS_THEO_ED,
+    "sintel": "https://archive.org/download/Sintel/sintel-2048-stereo_512kb.mp4",
+    "tears_of_steel": "https://archive.org/download/Tears-of-Steel/tears_of_steel_1080p.mp4",
+    "cosmos_laundromat": (
+        "https://archive.org/download/CosmosLaundromatFirstCycle/"
+        "Cosmos%20Laundromat%20-%20First%20Cycle%20%281080p%29.mp4"
+    ),
+    "spring": (
+        "https://archive.org/download/spring_blenderopenmovie/"
+        "Spring%20-%20Blender%20Open%20Movie%20-%20YouTube.mp4"
+    ),
+    "sprite_fright": (
+        "https://archive.org/download/sprite-fright/"
+        "Sprite%20Fright%20-%20Open%20Movie%20by%20Blender%20Studio-804p.mp4"
+    ),
+    "coffee_run": "https://archive.org/download/coffee_202209/coffee.mp4",
+}
+
+# file extension implied by each source, for container_extension / the M3U
+# playlist's stream URL (the redirect itself ignores this - it always
+# forwards to the real direct_source regardless of extension)
+_SOURCE_EXT: dict[str, str] = {
+    "big_buck_bunny": "m3u8",
+    "elephants_dream": "m3u8",
+    "sintel": "mp4",
+    "tears_of_steel": "mp4",
+    "cosmos_laundromat": "mp4",
+    "spring": "mp4",
+    "sprite_fright": "mp4",
+    "coffee_run": "mp4",
+}
+
+
+def _source(key: str) -> str:
+    return _SOURCES[key]
 
 
 # VOD stream source: all redirected to cycling HLS streams
@@ -374,9 +422,9 @@ VOD_STREAMS: list[dict] = [
         "category_ids": [11],
         "tmdb": "10378",
         "tmdb_id": 10378,
-        "container_extension": "mp4",
+        "container_extension": _SOURCE_EXT["big_buck_bunny"],
         "custom_sid": "big-buck-bunny",
-        "direct_source": _MP4_BBB,
+        "direct_source": _source("big_buck_bunny"),
     },
     {
         "num": 2,
@@ -393,9 +441,9 @@ VOD_STREAMS: list[dict] = [
         "category_ids": [11],
         "tmdb": "68051",
         "tmdb_id": 68051,
-        "container_extension": "m3u8",
+        "container_extension": _SOURCE_EXT["elephants_dream"],
         "custom_sid": "elephants-dream",
-        "direct_source": _HLS_THEO_ED,
+        "direct_source": _source("elephants_dream"),
     },
     {
         "num": 3,
@@ -412,9 +460,9 @@ VOD_STREAMS: list[dict] = [
         "category_ids": [13],
         "tmdb": "152022",
         "tmdb_id": 152022,
-        "container_extension": "m3u8",
+        "container_extension": _SOURCE_EXT["tears_of_steel"],
         "custom_sid": "tears-of-steel",
-        "direct_source": _HLS_MUX_BBB,
+        "direct_source": _source("tears_of_steel"),
     },
     {
         "num": 4,
@@ -431,9 +479,9 @@ VOD_STREAMS: list[dict] = [
         "category_ids": [11],
         "tmdb": "45745",
         "tmdb_id": 45745,
-        "container_extension": "m3u8",
+        "container_extension": _SOURCE_EXT["sintel"],
         "custom_sid": "sintel",
-        "direct_source": _HLS_THEO_BBB,
+        "direct_source": _source("sintel"),
     },
     {
         "num": 5,
@@ -450,9 +498,9 @@ VOD_STREAMS: list[dict] = [
         "category_ids": [11],
         "tmdb": "0",
         "tmdb_id": 0,
-        "container_extension": "m3u8",
+        "container_extension": _SOURCE_EXT["spring"],
         "custom_sid": "spring",
-        "direct_source": _HLS_MUX_PTS,
+        "direct_source": _source("spring"),
     },
     {
         "num": 6,
@@ -469,9 +517,9 @@ VOD_STREAMS: list[dict] = [
         "category_ids": [11],
         "tmdb": "0",
         "tmdb_id": 0,
-        "container_extension": "m3u8",
+        "container_extension": _SOURCE_EXT["sprite_fright"],
         "custom_sid": "sprite-fright",
-        "direct_source": _HLS_APPLE_FHLS,
+        "direct_source": _source("sprite_fright"),
     },
     {
         "num": 7,
@@ -488,9 +536,9 @@ VOD_STREAMS: list[dict] = [
         "category_ids": [12],
         "tmdb": "0",
         "tmdb_id": 0,
-        "container_extension": "m3u8",
+        "container_extension": _SOURCE_EXT["coffee_run"],
         "custom_sid": "coffee-run",
-        "direct_source": _HLS_THEO_ED,
+        "direct_source": _source("coffee_run"),
     },
     {
         "num": 8,
@@ -507,9 +555,9 @@ VOD_STREAMS: list[dict] = [
         "category_ids": [12],
         "tmdb": "0",
         "tmdb_id": 0,
-        "container_extension": "m3u8",
+        "container_extension": _SOURCE_EXT["cosmos_laundromat"],
         "custom_sid": "cosmos-laundromat",
-        "direct_source": _HLS_MUX_BBB,
+        "direct_source": _source("cosmos_laundromat"),
     },
 ]
 
@@ -760,11 +808,13 @@ def _ep(
     art_key: str | None = None,
 ) -> dict:
     thumb = _art_poster(art_key) if art_key else _thumb("263238", "80cbc4")
+    source = _source(art_key) if art_key else episode_source(ep_id)
+    ext = _SOURCE_EXT[art_key] if art_key else "m3u8"
     return {
         "id": str(ep_id),
         "episode_num": ep_num,
         "title": title,
-        "container_extension": "m3u8",
+        "container_extension": ext,
         "info": {
             "release_date": release_date,
             "plot": plot,
@@ -780,7 +830,7 @@ def _ep(
         "added": "1700000000",
         "season": season,
         "stream_id": str(ep_id),
-        "direct_source": episode_source(ep_id),
+        "direct_source": source,
     }
 
 
