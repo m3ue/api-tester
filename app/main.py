@@ -8,6 +8,7 @@ GET /get.php         — M3U playlist download
 GET /live/{u}/{p}/{id}.{ext}   — Live stream redirect
 GET /movie/{u}/{p}/{id}.{ext}  — VOD redirect
 GET /series/{u}/{p}/{id}.{ext} — Series episode redirect
+GET /assets/channel-icon/{id}.png - Generated live-channel logo (see app/icons.py)
 GET /                — Health check / welcome
 """
 
@@ -49,6 +50,7 @@ from app.data import (
     LIVE_HLS_URL,
 )
 from app.epg import get_full_epg, get_short_epg
+from app.icons import generate_channel_icon
 
 app = FastAPI(
     title="M3U API Tester",
@@ -459,6 +461,24 @@ async def series_stream(username: str, password: str, episode_id: str):
         # Fallback
         url = list(VOD_SOURCES.values())[0]
     return RedirectResponse(url=url, status_code=302)
+
+
+# ---------------------------------------------------------------------------
+# Generated assets
+# ---------------------------------------------------------------------------
+
+
+@app.get("/assets/channel-icon/{stream_id}.png")
+async def channel_icon(stream_id: str):
+    channel = LIVE_STREAMS_BY_ID.get(stream_id)
+    if not channel:
+        return Response(status_code=404)
+    png_bytes = generate_channel_icon(channel["name"], channel["category_id"])
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=604800, immutable"},
+    )
 
 
 # ---------------------------------------------------------------------------

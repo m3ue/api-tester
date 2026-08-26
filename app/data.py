@@ -19,6 +19,8 @@ reliable - modern players (ExoPlayer, AVPlayer) follow the redirect transparentl
 
 from __future__ import annotations
 
+from app.config import BASE_URL
+
 # ---------------------------------------------------------------------------
 # HLS stream pool (all confirmed 200 OK)
 # ---------------------------------------------------------------------------
@@ -74,6 +76,11 @@ def _thumb(bg: str, fg: str = "ffffff") -> str:
 def _backdrop(bg: str, fg: str = "ffffff") -> str:
     """1280×720 backdrop image placeholder."""
     return f"https://placehold.co/1280x720/{bg}/{fg}.jpg"
+
+
+def _channel_icon(stream_id: str) -> str:
+    """Self-hosted, procedurally generated channel logo (see app/icons.py)."""
+    return f"{BASE_URL}/assets/channel-icon/{stream_id}.png"
 
 
 # ---------------------------------------------------------------------------
@@ -183,7 +190,7 @@ LIVE_STREAMS: list[dict] = [
         "name": "Demo News 24",
         "stream_type": "live",
         "stream_id": "101",
-        "stream_icon": _thumb("1a237e"),
+        "stream_icon": _channel_icon("101"),
         "epg_channel_id": "demo.news.24",
         "added": "1700000000",
         "category_id": "1",
@@ -191,7 +198,7 @@ LIVE_STREAMS: list[dict] = [
         "tv_archive": 0,
         "tv_archive_duration": 0,
         "custom_sid": "demo-news-24",
-        "thumbnail": _thumb("1a237e"),
+        "thumbnail": _channel_icon("101"),
         "direct_source": _hls(1),
     },
     {
@@ -199,7 +206,7 @@ LIVE_STREAMS: list[dict] = [
         "name": "World Report",
         "stream_type": "live",
         "stream_id": "102",
-        "stream_icon": _thumb("0d47a1"),
+        "stream_icon": _channel_icon("102"),
         "epg_channel_id": "demo.world.report",
         "added": "1700000000",
         "category_id": "1",
@@ -207,7 +214,7 @@ LIVE_STREAMS: list[dict] = [
         "tv_archive": 0,
         "tv_archive_duration": 0,
         "custom_sid": "world-report",
-        "thumbnail": _thumb("0d47a1"),
+        "thumbnail": _channel_icon("102"),
         "direct_source": _hls(2),
     },
     {
@@ -215,7 +222,7 @@ LIVE_STREAMS: list[dict] = [
         "name": "Business Today",
         "stream_type": "live",
         "stream_id": "103",
-        "stream_icon": _thumb("1b5e20"),
+        "stream_icon": _channel_icon("103"),
         "epg_channel_id": "demo.business.today",
         "added": "1700000000",
         "category_id": "1",
@@ -223,7 +230,7 @@ LIVE_STREAMS: list[dict] = [
         "tv_archive": 0,
         "tv_archive_duration": 0,
         "custom_sid": "business-today",
-        "thumbnail": _thumb("1b5e20"),
+        "thumbnail": _channel_icon("103"),
         "direct_source": _hls(0),
     },
     # ── Sports ────────────────────────────────────────────────────────────
@@ -232,7 +239,7 @@ LIVE_STREAMS: list[dict] = [
         "name": "Demo Sports HD",
         "stream_type": "live",
         "stream_id": "201",
-        "stream_icon": _thumb("1b5e20", "ffeb3b"),
+        "stream_icon": _channel_icon("201"),
         "epg_channel_id": "demo.sports.hd",
         "added": "1700000000",
         "category_id": "2",
@@ -240,7 +247,7 @@ LIVE_STREAMS: list[dict] = [
         "tv_archive": 0,
         "tv_archive_duration": 0,
         "custom_sid": "demo-sports-hd",
-        "thumbnail": _thumb("1b5e20", "ffeb3b"),
+        "thumbnail": _channel_icon("201"),
         "direct_source": _hls(1),
     },
     {
@@ -248,7 +255,7 @@ LIVE_STREAMS: list[dict] = [
         "name": "Sports Extra",
         "stream_type": "live",
         "stream_id": "202",
-        "stream_icon": _thumb("33691e", "ffee58"),
+        "stream_icon": _channel_icon("202"),
         "epg_channel_id": "demo.sports.extra",
         "added": "1700000000",
         "category_id": "2",
@@ -256,7 +263,7 @@ LIVE_STREAMS: list[dict] = [
         "tv_archive": 0,
         "tv_archive_duration": 0,
         "custom_sid": "sports-extra",
-        "thumbnail": _thumb("33691e", "ffee58"),
+        "thumbnail": _channel_icon("202"),
         "direct_source": _hls(2),
     },
     # ── Entertainment ─────────────────────────────────────────────────────
@@ -265,7 +272,7 @@ LIVE_STREAMS: list[dict] = [
         "name": "Demo Entertainment 1",
         "stream_type": "live",
         "stream_id": "301",
-        "stream_icon": _thumb("4a148c"),
+        "stream_icon": _channel_icon("301"),
         "epg_channel_id": "demo.entertainment.1",
         "added": "1700000000",
         "category_id": "3",
@@ -273,7 +280,7 @@ LIVE_STREAMS: list[dict] = [
         "tv_archive": 0,
         "tv_archive_duration": 0,
         "custom_sid": "demo-entertainment-1",
-        "thumbnail": _thumb("4a148c"),
+        "thumbnail": _channel_icon("301"),
         "direct_source": _hls(0),
     },
     {
@@ -281,7 +288,7 @@ LIVE_STREAMS: list[dict] = [
         "name": "Demo Entertainment 2",
         "stream_type": "live",
         "stream_id": "302",
-        "stream_icon": _thumb("6a1b9a"),
+        "stream_icon": _channel_icon("302"),
         "epg_channel_id": "demo.entertainment.2",
         "added": "1700000000",
         "category_id": "3",
@@ -289,7 +296,7 @@ LIVE_STREAMS: list[dict] = [
         "tv_archive": 0,
         "tv_archive_duration": 0,
         "custom_sid": "demo-entertainment-2",
-        "thumbnail": _thumb("6a1b9a"),
+        "thumbnail": _channel_icon("302"),
         "direct_source": _hls(1),
     },
     {
@@ -297,7 +304,7 @@ LIVE_STREAMS: list[dict] = [
         "name": "Movies & More",
         "stream_type": "live",
         "stream_id": "303",
-        "stream_icon": _thumb("880e4f"),
+        "stream_icon": _channel_icon("303"),
         "epg_channel_id": "demo.movies.more",
         "added": "1700000000",
         "category_id": "3",
@@ -305,7 +312,7 @@ LIVE_STREAMS: list[dict] = [
         "tv_archive": 0,
         "tv_archive_duration": 0,
         "custom_sid": "movies-and-more",
-        "thumbnail": _thumb("880e4f"),
+        "thumbnail": _channel_icon("303"),
         "direct_source": _hls(2),
     },
     # ── Kids ──────────────────────────────────────────────────────────────
@@ -314,7 +321,7 @@ LIVE_STREAMS: list[dict] = [
         "name": "Kids Zone",
         "stream_type": "live",
         "stream_id": "401",
-        "stream_icon": _thumb("e65100", "fff9c4"),
+        "stream_icon": _channel_icon("401"),
         "epg_channel_id": "demo.kids.zone",
         "added": "1700000000",
         "category_id": "4",
@@ -322,7 +329,7 @@ LIVE_STREAMS: list[dict] = [
         "tv_archive": 0,
         "tv_archive_duration": 0,
         "custom_sid": "kids-zone",
-        "thumbnail": _thumb("e65100", "fff9c4"),
+        "thumbnail": _channel_icon("401"),
         "direct_source": _hls(0),
     },
     # ── Documentary ───────────────────────────────────────────────────────
@@ -331,7 +338,7 @@ LIVE_STREAMS: list[dict] = [
         "name": "Nature & Science",
         "stream_type": "live",
         "stream_id": "501",
-        "stream_icon": _thumb("37474f", "80cbc4"),
+        "stream_icon": _channel_icon("501"),
         "epg_channel_id": "demo.nature.science",
         "added": "1700000000",
         "category_id": "5",
@@ -339,7 +346,7 @@ LIVE_STREAMS: list[dict] = [
         "tv_archive": 0,
         "tv_archive_duration": 0,
         "custom_sid": "nature-science",
-        "thumbnail": _thumb("37474f", "80cbc4"),
+        "thumbnail": _channel_icon("501"),
         "direct_source": _hls(1),
     },
 ]
