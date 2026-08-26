@@ -2,13 +2,19 @@
 Static mock data for all Xtream API endpoints.
 
 Media sources
-─────────────
-• All streams  → Apple / Mux HLS test streams (confirmed working 2026-07)
-• Artwork      → placehold.co (real JPEG, seeded by color so consistent)
+-------------
+* All streams -> Apple / Mux HLS test streams (confirmed working 2026-07)
+* VOD/series artwork -> real Blender Foundation open-movie posters and stills,
+  hotlinked from Wikimedia Commons (all CC BY licensed). Solid-color
+  placehold.co placeholders were reading as "broken content" to Play Store /
+  App Store reviewers, so every movie/series poster now points at real,
+  stable, freely-licensed artwork instead.
+* Live channel icons -> placehold.co (these aren't tied to real titles, so a
+  generated color tile is fine there).
 
 Google Storage gtv-videos-bucket returned 403 as of 2026-07 and has been removed.
 Archive.org CDN nodes are intermittently returning 500. HLS-only approach is more
-reliable — modern players (ExoPlayer, AVPlayer) follow the redirect transparently.
+reliable - modern players (ExoPlayer, AVPlayer) follow the redirect transparently.
 """
 
 from __future__ import annotations
@@ -68,6 +74,68 @@ def _thumb(bg: str, fg: str = "ffffff") -> str:
 def _backdrop(bg: str, fg: str = "ffffff") -> str:
     """1280×720 backdrop image placeholder."""
     return f"https://placehold.co/1280x720/{bg}/{fg}.jpg"
+
+
+# ---------------------------------------------------------------------------
+# Real artwork - Blender Foundation open movies (all CC BY 3.0/4.0)
+# Hotlinked via Wikimedia Commons' thumbnail renderer, which resizes on the
+# fly and is served off Wikimedia's CDN, so it's reliable to hotlink at any
+# width without hosting anything ourselves.
+# ---------------------------------------------------------------------------
+
+
+def _wiki(hash_path: str, filename: str, width: int) -> str:
+    return (
+        f"https://upload.wikimedia.org/wikipedia/commons/thumb/"
+        f"{hash_path}/{filename}/{width}px-{filename}"
+    )
+
+
+# poster/backdrop source files per film, as (commons hash-path, filename)
+_ART: dict[str, dict[str, tuple[str, str]]] = {
+    "big_buck_bunny": {
+        "poster": ("c/c5", "Big_buck_bunny_poster_big.jpg"),
+        "backdrop": ("7/70", "Big.Buck.Bunny.-.Opening.Screen.png"),
+    },
+    "elephants_dream": {
+        "poster": ("6/6a", "Elephants_Dream_-_Final_Poster_Source.png"),
+        "backdrop": ("5/56", "Elephants_Dream_s8_emocu.jpg"),
+    },
+    "sintel": {
+        "poster": ("8/8f", "Sintel_poster.jpg"),
+        "backdrop": ("b/b6", "Sintel-screenshot-4.jpg"),
+    },
+    "tears_of_steel": {
+        "poster": ("7/70", "Tos-poster.png"),
+        "backdrop": ("4/4b", "Tears_of_Steel_frame_08_4a.jpg"),
+    },
+    "cosmos_laundromat": {
+        "poster": ("e/e9", "Cosmos_Laundromat_Victor_Poster.jpg"),
+        "backdrop": ("e/e9", "Cosmos_Laundromat_Victor_Poster.jpg"),
+    },
+    "spring": {
+        "poster": ("0/05", "Spring2019PillarPosterBlender.jpg"),
+        "backdrop": ("0/05", "Spring2019PillarPosterBlender.jpg"),
+    },
+    "sprite_fright": {
+        "poster": ("9/98", "Sprite_Fright-movie_poster.png"),
+        "backdrop": ("9/98", "Sprite_Fright-movie_poster.png"),
+    },
+    "coffee_run": {
+        "poster": ("a/a7", "Coffee_Run-movie_poster.png"),
+        "backdrop": ("a/a7", "Coffee_Run-movie_poster.png"),
+    },
+}
+
+
+def _art_poster(key: str, width: int = 500) -> str:
+    h, f = _ART[key]["poster"]
+    return _wiki(h, f, width)
+
+
+def _art_backdrop(key: str, width: int = 1280) -> str:
+    h, f = _ART[key]["backdrop"]
+    return _wiki(h, f, width)
 
 
 # VOD stream source: all redirected to cycling HLS streams
@@ -291,7 +359,7 @@ VOD_STREAMS: list[dict] = [
         "year": "2008",
         "stream_type": "movie",
         "stream_id": "1001",
-        "stream_icon": _poster("f4a21d", "1a1a2e"),
+        "stream_icon": _art_poster("big_buck_bunny"),
         "rating": "7.1",
         "rating_5based": 3.55,
         "added": "1700000000",
@@ -310,7 +378,7 @@ VOD_STREAMS: list[dict] = [
         "year": "2006",
         "stream_type": "movie",
         "stream_id": "1002",
-        "stream_icon": _poster("1a237e", "b3e5fc"),
+        "stream_icon": _art_poster("elephants_dream"),
         "rating": "6.4",
         "rating_5based": 3.2,
         "added": "1700000000",
@@ -329,7 +397,7 @@ VOD_STREAMS: list[dict] = [
         "year": "2012",
         "stream_type": "movie",
         "stream_id": "1003",
-        "stream_icon": _poster("1a1a2a", "4fc3f7"),
+        "stream_icon": _art_poster("tears_of_steel"),
         "rating": "6.8",
         "rating_5based": 3.4,
         "added": "1700000000",
@@ -348,7 +416,7 @@ VOD_STREAMS: list[dict] = [
         "year": "2010",
         "stream_type": "movie",
         "stream_id": "1004",
-        "stream_icon": _poster("2c3e50", "e74c3c"),
+        "stream_icon": _art_poster("sintel"),
         "rating": "7.5",
         "rating_5based": 3.75,
         "added": "1700000000",
@@ -362,78 +430,78 @@ VOD_STREAMS: list[dict] = [
     },
     {
         "num": 5,
-        "name": "For Bigger Blazes",
-        "title": "For Bigger Blazes",
-        "year": "2013",
+        "name": "Spring",
+        "title": "Spring",
+        "year": "2019",
         "stream_type": "movie",
         "stream_id": "1006",
-        "stream_icon": _poster("8b0000", "ff8a65"),
-        "rating": "6.0",
-        "rating_5based": 3.0,
+        "stream_icon": _art_poster("spring"),
+        "rating": "7.6",
+        "rating_5based": 3.8,
         "added": "1700000000",
-        "category_id": "10",
-        "category_ids": [10],
+        "category_id": "11",
+        "category_ids": [11],
         "tmdb": "0",
         "tmdb_id": 0,
         "container_extension": "m3u8",
-        "custom_sid": "for-bigger-blazes",
+        "custom_sid": "spring",
         "direct_source": _HLS_MUX_PTS,
     },
     {
         "num": 6,
-        "name": "For Bigger Escapes",
-        "title": "For Bigger Escapes",
-        "year": "2013",
+        "name": "Sprite Fright",
+        "title": "Sprite Fright",
+        "year": "2021",
         "stream_type": "movie",
         "stream_id": "1007",
-        "stream_icon": _poster("004d40", "a7ffeb"),
-        "rating": "6.2",
-        "rating_5based": 3.1,
+        "stream_icon": _art_poster("sprite_fright"),
+        "rating": "7.3",
+        "rating_5based": 3.65,
         "added": "1700000000",
-        "category_id": "10",
-        "category_ids": [10],
+        "category_id": "11",
+        "category_ids": [11],
         "tmdb": "0",
         "tmdb_id": 0,
         "container_extension": "m3u8",
-        "custom_sid": "for-bigger-escapes",
+        "custom_sid": "sprite-fright",
         "direct_source": _HLS_APPLE_FHLS,
     },
     {
         "num": 7,
-        "name": "For Bigger Fun",
-        "title": "For Bigger Fun",
-        "year": "2013",
+        "name": "Coffee Run",
+        "title": "Coffee Run",
+        "year": "2020",
         "stream_type": "movie",
         "stream_id": "1008",
-        "stream_icon": _poster("311b92", "ede7f6"),
-        "rating": "6.5",
-        "rating_5based": 3.25,
+        "stream_icon": _art_poster("coffee_run"),
+        "rating": "7.0",
+        "rating_5based": 3.5,
         "added": "1700000000",
         "category_id": "12",
         "category_ids": [12],
         "tmdb": "0",
         "tmdb_id": 0,
         "container_extension": "m3u8",
-        "custom_sid": "for-bigger-fun",
+        "custom_sid": "coffee-run",
         "direct_source": _HLS_THEO_ED,
     },
     {
         "num": 8,
-        "name": "Subaru Outback",
-        "title": "Subaru Outback on Street and Dirt",
-        "year": "2013",
+        "name": "Cosmos Laundromat",
+        "title": "Cosmos Laundromat",
+        "year": "2015",
         "stream_type": "movie",
         "stream_id": "1005",
-        "stream_icon": _poster("37474f", "eceff1"),
-        "rating": "5.5",
-        "rating_5based": 2.75,
+        "stream_icon": _art_poster("cosmos_laundromat"),
+        "rating": "6.9",
+        "rating_5based": 3.45,
         "added": "1700000000",
         "category_id": "12",
         "category_ids": [12],
         "tmdb": "0",
         "tmdb_id": 0,
         "container_extension": "m3u8",
-        "custom_sid": "subaru-outback",
+        "custom_sid": "cosmos-laundromat",
         "direct_source": _HLS_MUX_BBB,
     },
 ]
@@ -445,8 +513,8 @@ VOD_INFO: dict[str, dict] = {
         "tmdb_id": 10378,
         "name": "Big Buck Bunny",
         "o_name": "Big Buck Bunny",
-        "cover_big": _poster("f4a21d", "1a1a2e"),
-        "movie_image": _poster("f4a21d", "1a1a2e"),
+        "cover_big": _art_poster("big_buck_bunny"),
+        "movie_image": _art_poster("big_buck_bunny"),
         "release_date": "2008-04-10",
         "episode_run_time": 10,
         "youtube_trailer": "aqz-KE-bpKQ",
@@ -460,7 +528,7 @@ VOD_INFO: dict[str, dict] = {
         "rating_count_kinopoisk": 0,
         "country": "Netherlands",
         "genre": "Animation, Short, Comedy",
-        "backdrop_path": [_backdrop("f4a21d", "1a1a2e")],
+        "backdrop_path": [_art_backdrop("big_buck_bunny")],
         "duration_secs": 596,
         "duration": "00:09:56",
         "bitrate": 0,
@@ -473,8 +541,8 @@ VOD_INFO: dict[str, dict] = {
         "tmdb_id": 68051,
         "name": "Elephants Dream",
         "o_name": "Elephants Dream",
-        "cover_big": _poster("1a237e", "b3e5fc"),
-        "movie_image": _poster("1a237e", "b3e5fc"),
+        "cover_big": _art_poster("elephants_dream"),
+        "movie_image": _art_poster("elephants_dream"),
         "release_date": "2006-03-24",
         "episode_run_time": 11,
         "youtube_trailer": "",
@@ -488,7 +556,7 @@ VOD_INFO: dict[str, dict] = {
         "rating_count_kinopoisk": 0,
         "country": "Netherlands",
         "genre": "Animation, Short, Sci-Fi",
-        "backdrop_path": [_backdrop("1a237e", "b3e5fc")],
+        "backdrop_path": [_art_backdrop("elephants_dream")],
         "duration_secs": 654,
         "duration": "00:10:54",
         "bitrate": 0,
@@ -501,8 +569,8 @@ VOD_INFO: dict[str, dict] = {
         "tmdb_id": 152022,
         "name": "Tears of Steel",
         "o_name": "Tears of Steel",
-        "cover_big": _poster("1a1a2a", "4fc3f7"),
-        "movie_image": _poster("1a1a2a", "4fc3f7"),
+        "cover_big": _art_poster("tears_of_steel"),
+        "movie_image": _art_poster("tears_of_steel"),
         "release_date": "2012-09-26",
         "episode_run_time": 12,
         "youtube_trailer": "R6MlUcmOul8",
@@ -516,7 +584,7 @@ VOD_INFO: dict[str, dict] = {
         "rating_count_kinopoisk": 0,
         "country": "Netherlands",
         "genre": "Short, Sci-Fi, Action",
-        "backdrop_path": [_backdrop("1a1a2a", "4fc3f7")],
+        "backdrop_path": [_art_backdrop("tears_of_steel")],
         "duration_secs": 734,
         "duration": "00:12:14",
         "bitrate": 0,
@@ -529,8 +597,8 @@ VOD_INFO: dict[str, dict] = {
         "tmdb_id": 45745,
         "name": "Sintel",
         "o_name": "Sintel",
-        "cover_big": _poster("2c3e50", "e74c3c"),
-        "movie_image": _poster("2c3e50", "e74c3c"),
+        "cover_big": _art_poster("sintel"),
+        "movie_image": _art_poster("sintel"),
         "release_date": "2010-09-27",
         "episode_run_time": 14,
         "youtube_trailer": "eRsGyueVLvQ",
@@ -544,7 +612,7 @@ VOD_INFO: dict[str, dict] = {
         "rating_count_kinopoisk": 0,
         "country": "Netherlands",
         "genre": "Animation, Short, Fantasy",
-        "backdrop_path": [_backdrop("2c3e50", "e74c3c")],
+        "backdrop_path": [_art_backdrop("sintel")],
         "duration_secs": 888,
         "duration": "00:14:48",
         "bitrate": 0,
@@ -555,29 +623,113 @@ VOD_INFO: dict[str, dict] = {
     },
     "1006": {
         "tmdb_id": 0,
-        "name": "For Bigger Blazes",
-        "o_name": "For Bigger Blazes",
-        "cover_big": _poster("8b0000", "ff8a65"),
-        "movie_image": _poster("8b0000", "ff8a65"),
-        "release_date": "2013-01-01",
-        "episode_run_time": 1,
-        "youtube_trailer": "",
-        "director": "Google",
-        "actors": "",
-        "cast": "",
-        "description": "A short demo film featuring dramatic action sequences.",
-        "plot": "A short demo film featuring dramatic action sequences.",
+        "name": "Spring",
+        "o_name": "Spring",
+        "cover_big": _art_poster("spring"),
+        "movie_image": _art_poster("spring"),
+        "release_date": "2019-04-04",
+        "episode_run_time": 7,
+        "youtube_trailer": "WhWc3b3KhnY",
+        "director": "Andreas Goralczyk",
+        "actors": "No voice actors",
+        "cast": "No voice actors",
+        "description": "A shepherdess and her dog embark on a journey to discover the mysterious magic behind the end of winter.",
+        "plot": "A shepherdess and her dog embark on a journey to discover the mysterious magic behind the end of winter.",
         "age": "G",
         "mpaa_rating": "G",
         "rating_count_kinopoisk": 0,
-        "country": "USA",
-        "genre": "Action, Short",
-        "backdrop_path": [_backdrop("8b0000", "ff8a65")],
-        "duration_secs": 60,
-        "duration": "00:01:00",
+        "country": "Netherlands",
+        "genre": "Animation, Short, Fantasy",
+        "backdrop_path": [_art_backdrop("spring")],
+        "duration_secs": 420,
+        "duration": "00:07:00",
         "bitrate": 0,
-        "rating": "6.0",
-        "releasedate": "2013-01-01",
+        "rating": "7.6",
+        "releasedate": "2019-04-04",
+        "subtitles": [],
+        "kinopoisk_url": "",
+    },
+    "1007": {
+        "tmdb_id": 0,
+        "name": "Sprite Fright",
+        "o_name": "Sprite Fright",
+        "cover_big": _art_poster("sprite_fright"),
+        "movie_image": _art_poster("sprite_fright"),
+        "release_date": "2021-09-22",
+        "episode_run_time": 9,
+        "youtube_trailer": "",
+        "director": "Matthew Luhn",
+        "actors": "No voice actors",
+        "cast": "No voice actors",
+        "description": "A group of teens on a camping trip must survive the night after waking a sprite from an ancient tree.",
+        "plot": "A group of teens on a camping trip must survive the night after waking a sprite from an ancient tree.",
+        "age": "PG",
+        "mpaa_rating": "PG",
+        "rating_count_kinopoisk": 0,
+        "country": "Netherlands",
+        "genre": "Animation, Short, Horror, Comedy",
+        "backdrop_path": [_art_backdrop("sprite_fright")],
+        "duration_secs": 540,
+        "duration": "00:09:00",
+        "bitrate": 0,
+        "rating": "7.3",
+        "releasedate": "2021-09-22",
+        "subtitles": [],
+        "kinopoisk_url": "",
+    },
+    "1008": {
+        "tmdb_id": 0,
+        "name": "Coffee Run",
+        "o_name": "Coffee Run",
+        "cover_big": _art_poster("coffee_run"),
+        "movie_image": _art_poster("coffee_run"),
+        "release_date": "2020-12-15",
+        "episode_run_time": 3,
+        "youtube_trailer": "",
+        "director": "Hjalti Hjalmarsson",
+        "actors": "No voice actors",
+        "cast": "No voice actors",
+        "description": "A robot on a coffee run through the woods discovers she is being pursued.",
+        "plot": "A robot on a coffee run through the woods discovers she is being pursued.",
+        "age": "G",
+        "mpaa_rating": "G",
+        "rating_count_kinopoisk": 0,
+        "country": "Netherlands",
+        "genre": "Animation, Short, Sci-Fi",
+        "backdrop_path": [_art_backdrop("coffee_run")],
+        "duration_secs": 195,
+        "duration": "00:03:15",
+        "bitrate": 0,
+        "rating": "7.0",
+        "releasedate": "2020-12-15",
+        "subtitles": [],
+        "kinopoisk_url": "",
+    },
+    "1005": {
+        "tmdb_id": 0,
+        "name": "Cosmos Laundromat",
+        "o_name": "Cosmos Laundromat - First Cycle",
+        "cover_big": _art_poster("cosmos_laundromat"),
+        "movie_image": _art_poster("cosmos_laundromat"),
+        "release_date": "2015-09-18",
+        "episode_run_time": 12,
+        "youtube_trailer": "-c5UARdIJnI",
+        "director": "Mathieu Auvray",
+        "actors": "No voice actors",
+        "cast": "No voice actors",
+        "description": "A suicidal sheep gets a second chance at life care of a mysterious stranger with a butterfly net.",
+        "plot": "A suicidal sheep gets a second chance at life care of a mysterious stranger with a butterfly net.",
+        "age": "PG",
+        "mpaa_rating": "PG",
+        "rating_count_kinopoisk": 0,
+        "country": "Netherlands",
+        "genre": "Animation, Short, Comedy",
+        "backdrop_path": [_art_backdrop("cosmos_laundromat")],
+        "duration_secs": 720,
+        "duration": "00:12:00",
+        "bitrate": 0,
+        "rating": "6.9",
+        "releasedate": "2015-09-18",
         "subtitles": [],
         "kinopoisk_url": "",
     },
@@ -598,8 +750,9 @@ def _ep(
     release_date: str,
     duration_secs: int,
     duration: str,
+    art_key: str | None = None,
 ) -> dict:
-    thumb = _thumb("263238", "80cbc4")
+    thumb = _art_poster(art_key) if art_key else _thumb("263238", "80cbc4")
     return {
         "id": str(ep_id),
         "episode_num": ep_num,
@@ -633,7 +786,7 @@ SERIES: list[dict] = [
         "num": 1,
         "name": "Blender Open Movies",
         "series_id": 2001,
-        "cover": _poster("f4a21d", "1a1a2e"),
+        "cover": _art_poster("big_buck_bunny"),
         "plot": "A curated collection of short animated films produced by the Blender Institute using free and open-source software.",
         "cast": "Various",
         "director": "Various",
@@ -642,7 +795,7 @@ SERIES: list[dict] = [
         "last_modified": "1700000000",
         "rating": "7.8",
         "rating_5based": 3.9,
-        "backdrop_path": [_backdrop("f4a21d", "1a1a2e")],
+        "backdrop_path": [_art_backdrop("big_buck_bunny")],
         "tmdb": "0",
         "tmdb_id": 0,
         "youtube_trailer": "aqz-KE-bpKQ",
@@ -653,7 +806,7 @@ SERIES: list[dict] = [
         "num": 2,
         "name": "Demo Drama Series",
         "series_id": 2002,
-        "cover": _poster("1a1a2e", "e53935"),
+        "cover": _art_poster("tears_of_steel"),
         "plot": "A fictional drama series for testing IPTV applications. All episodes stream successfully.",
         "cast": "Test Actor A, Test Actor B, Jane Demo",
         "director": "Demo Director",
@@ -662,7 +815,7 @@ SERIES: list[dict] = [
         "last_modified": "1700000000",
         "rating": "7.2",
         "rating_5based": 3.6,
-        "backdrop_path": [_backdrop("1a1a2e", "e53935")],
+        "backdrop_path": [_art_backdrop("tears_of_steel")],
         "tmdb": "0",
         "tmdb_id": 0,
         "youtube_trailer": "",
@@ -673,7 +826,7 @@ SERIES: list[dict] = [
         "num": 3,
         "name": "Demo Comedy Show",
         "series_id": 2003,
-        "cover": _poster("f57f17", "1a1a2e"),
+        "cover": _art_poster("cosmos_laundromat"),
         "plot": "A light-hearted comedy show for testing series playback, season browsing, and episode navigation.",
         "cast": "Funny Person 1, Funny Person 2, Comedian Three",
         "director": "Comedy Director",
@@ -682,7 +835,7 @@ SERIES: list[dict] = [
         "last_modified": "1700000000",
         "rating": "6.8",
         "rating_5based": 3.4,
-        "backdrop_path": [_backdrop("f57f17", "1a1a2e")],
+        "backdrop_path": [_art_backdrop("cosmos_laundromat")],
         "tmdb": "0",
         "tmdb_id": 0,
         "youtube_trailer": "",
@@ -700,9 +853,16 @@ SERIES_BY_ID: dict[int, dict] = {s["series_id"]: s for s in SERIES}
 
 
 def _season(
-    num: int, name: str, ep_count: int, overview: str, air_date: str, duration: str
+    num: int,
+    name: str,
+    ep_count: int,
+    overview: str,
+    air_date: str,
+    duration: str,
+    art_key: str | None = None,
 ) -> dict:
-    cover = _poster("263238", "80cbc4")
+    cover = _art_poster(art_key) if art_key else _poster("263238", "80cbc4")
+    backdrop = _art_backdrop(art_key) if art_key else _backdrop("263238", "80cbc4")
     return {
         "name": name,
         "episode_count": ep_count,
@@ -711,7 +871,7 @@ def _season(
         "cover": cover,
         "cover_tmdb": None,
         "season_number": num,
-        "cover_big": _backdrop("263238", "80cbc4"),
+        "cover_big": backdrop,
         "releaseDate": air_date,
         "duration": duration,
     }
@@ -722,19 +882,21 @@ SERIES_INFO: dict[int, dict] = {
         "seasons": [
             _season(
                 1,
-                "Season 1 — Early Films",
+                "Season 1 - Early Films",
                 3,
                 "The first batch of Blender open movies.",
                 "2006-03-24",
                 "33",
+                art_key="elephants_dream",
             ),
             _season(
                 2,
-                "Season 2 — 2010s Films",
+                "Season 2 - 2010s Films",
                 3,
                 "Blender open movies from the 2010s.",
                 "2010-09-27",
                 "39",
+                art_key="sintel",
             ),
         ],
         "episodes": {
@@ -748,6 +910,7 @@ SERIES_INFO: dict[int, dict] = {
                     "2006-03-24",
                     654,
                     "00:10:54",
+                    art_key="elephants_dream",
                 ),
                 _ep(
                     3002,
@@ -758,16 +921,18 @@ SERIES_INFO: dict[int, dict] = {
                     "2008-04-10",
                     596,
                     "00:09:56",
+                    art_key="big_buck_bunny",
                 ),
                 _ep(
                     3003,
                     3,
                     1,
-                    "For Bigger Fun",
-                    "A short action-packed demo film.",
-                    "2013-01-01",
-                    60,
-                    "00:01:00",
+                    "Coffee Run",
+                    "A robot on a coffee run through the woods discovers she is being pursued.",
+                    "2020-12-15",
+                    195,
+                    "00:03:15",
+                    art_key="coffee_run",
                 ),
             ],
             2: [
@@ -780,6 +945,7 @@ SERIES_INFO: dict[int, dict] = {
                     "2010-09-27",
                     888,
                     "00:14:48",
+                    art_key="sintel",
                 ),
                 _ep(
                     3005,
@@ -790,16 +956,18 @@ SERIES_INFO: dict[int, dict] = {
                     "2012-09-26",
                     734,
                     "00:12:14",
+                    art_key="tears_of_steel",
                 ),
                 _ep(
                     3006,
                     3,
                     2,
-                    "For Bigger Blazes",
-                    "A short dramatic action demo.",
-                    "2013-01-01",
-                    60,
-                    "00:01:00",
+                    "Spring",
+                    "A shepherdess and her dog discover the magic behind the end of winter.",
+                    "2019-04-04",
+                    420,
+                    "00:07:00",
+                    art_key="spring",
                 ),
             ],
         },
