@@ -169,7 +169,7 @@ FILMS: dict[str, dict] = {
         "genre": "Animation, Short, Action, Sci-Fi",
         "categories": [11, 10, 13, 12],
         "director": "Hjalti Hjalmarsson",
-        "cast": "No voice actors",
+        "cast": "",
         "plot": "In a dystopian, energy-starved world, a desperate old man breaks into a heavily guarded facility to steal a battery, and runs straight into the robot that guards it.",
         "trailer": "",
         "source": _archive("charge-blender-open-movie-1608p", "Charge - Blender Open Movie 1608p.mp4"),
@@ -185,7 +185,7 @@ FILMS: dict[str, dict] = {
         "genre": "Animation, Short, Horror, Comedy",
         "categories": [11, 15, 16, 12],
         "director": "Matthew Luhn, Hjalti Hjalmarsson",
-        "cast": "No voice actors",
+        "cast": "",
         "plot": "A group of rowdy teenagers on a camping trip in the woods find themselves facing off against the woodland sprites they disturbed.",
         "trailer": "",
         "source": _archive(
@@ -204,7 +204,7 @@ FILMS: dict[str, dict] = {
         "genre": "Animation, Short",
         "categories": [11, 12],
         "director": "Hjalti Hjalmarsson",
-        "cast": "No voice actors",
+        "cast": "",
         "plot": "Fueled by caffeine, a young woman runs through the bittersweet memories of her life.",
         "trailer": "",
         "source": _archive("coffee_202209", "coffee.mp4"),
@@ -220,7 +220,7 @@ FILMS: dict[str, dict] = {
         "genre": "Animation, Short, Fantasy",
         "categories": [11, 12],
         "director": "Andy Goralczyk",
-        "cast": "No voice actors",
+        "cast": "",
         "plot": "A shepherd girl and her dog face ancient spirits in order to continue the cycle of life.",
         "trailer": "WhWc3b3KhnY",
         "source": _archive(
@@ -238,7 +238,7 @@ FILMS: dict[str, dict] = {
         "genre": "Animation, Short, Action",
         "categories": [11, 10, 12],
         "director": "Daniel Martinez Lara",
-        "cast": "No voice actors",
+        "cast": "",
         "plot": "A hand-drawn duel at the top of a crowded city. Made entirely with Blender's Grease Pencil, mixing 2D drawing and 3D animation.",
         "trailer": "",
         "source": _archive("hero_20260106", "hero.mp4"),
@@ -254,7 +254,7 @@ FILMS: dict[str, dict] = {
         "genre": "Animation, Short, Comedy",
         "categories": [11, 16, 12],
         "director": "Beorn Leonard",
-        "cast": "No voice actors",
+        "cast": "",
         "plot": "Two art critics in a gallery cannot agree on anything, until their argument starts to spill out of the frames.",
         "trailer": "",
         "source": _archive("GlassHalf1080p", "Glass Half-1080p.mp4"),
@@ -320,7 +320,7 @@ FILMS: dict[str, dict] = {
         "genre": "Animation, Short, Comedy",
         "categories": [11, 16, 12],
         "director": "Sacha Goedegebure",
-        "cast": "No voice actors",
+        "cast": "",
         "plot": "A large and lovable rabbit deals with three tiny bullies led by a flying squirrel, who are determined to squelch his happiness.",
         "trailer": "aqz-KE-bpKQ",
         "source": _HLS_THEO_BBB,
@@ -750,3 +750,241 @@ for _sid, _sinfo in SERIES_INFO.items():
 
 def release_year(released: str) -> int:
     return date.fromisoformat(released).year
+
+
+# ---------------------------------------------------------------------------
+# Cast, related titles and filmography
+# ---------------------------------------------------------------------------
+# Person ids are local (9000+); the app passes them back as `person_id` to
+# get_actor_filmography. Photos are built by tools/build_art.py (CAST). The
+# Blender films credit their characters, pictured as they appear on screen.
+
+PEOPLE: dict[int, dict] = {
+    9001: {"name": "Cary Grant", "photo": "cary_grant"},
+    9002: {"name": "Rosalind Russell", "photo": "rosalind_russell"},
+    9003: {"name": "Ralph Bellamy", "photo": "ralph_bellamy"},
+    9004: {"name": "Gene Lockhart", "photo": None},
+    9011: {"name": "Buster Keaton", "photo": "buster_keaton"},
+    9012: {"name": "Marion Mack", "photo": "marion_mack"},
+    9013: {"name": "Glen Cavender", "photo": "glen_cavender"},
+    9014: {"name": "Jim Farley", "photo": None},
+    9021: {"name": "Max Schreck", "photo": "max_schreck"},
+    9022: {"name": "Gustav von Wangenheim", "photo": "gustav_von_wangenheim"},
+    9023: {"name": "Greta Schroder", "photo": None},
+    9024: {"name": "Alexander Granach", "photo": "alexander_granach"},
+    9031: {"name": "Duane Jones", "photo": "duane_jones"},
+    9032: {"name": "Judith O'Dea", "photo": "judith_odea"},
+    9033: {"name": "Karl Hardman", "photo": "karl_hardman"},
+    9034: {"name": "Marilyn Eastman", "photo": "marilyn_eastman"},
+    9035: {"name": "Keith Wayne", "photo": None},
+    9041: {"name": "Halina Reijn", "photo": "sintel"},
+    9042: {"name": "Thom Hoffman", "photo": None},
+    9051: {"name": "Tygo Gernandt", "photo": "proog"},
+    9052: {"name": "Cas Jansen", "photo": "emo"},
+    9061: {"name": "Derek de Lint", "photo": None},
+    9062: {"name": "Sergio Hasselbaink", "photo": None},
+    9063: {"name": "Rogier Schippers", "photo": None},
+    9071: {"name": "Pierre Bokma", "photo": None},
+    9072: {"name": "Reinout Scholten van Aschat", "photo": None},
+    9081: {"name": "Big Buck Bunny", "photo": "bunny"},
+    9082: {"name": "Frank", "photo": "frank"},
+    9083: {"name": "Rinky", "photo": "rinky"},
+    9084: {"name": "Gimera", "photo": "gimera"},
+    9091: {"name": "Koro", "photo": "koro"},
+    9092: {"name": "Oti", "photo": "oti"},
+}
+
+# title key (film or series art key) -> [(person id, character)]
+CREDITS: dict[str, list[tuple[int, str]]] = {
+    "his_girl_friday": [
+        (9001, "Walter Burns"),
+        (9002, "Hildy Johnson"),
+        (9003, "Bruce Baldwin"),
+        (9004, "Sheriff Hartwell"),
+    ],
+    "the_general": [
+        (9011, "Johnnie Gray"),
+        (9012, "Annabelle Lee"),
+        (9013, "Captain Anderson"),
+        (9014, "General Thatcher"),
+    ],
+    "nosferatu": [
+        (9021, "Count Orlok"),
+        (9022, "Thomas Hutter"),
+        (9023, "Ellen Hutter"),
+        (9024, "Knock"),
+    ],
+    "night_of_the_living_dead": [
+        (9031, "Ben"),
+        (9032, "Barbra"),
+        (9033, "Harry Cooper"),
+        (9034, "Helen Cooper"),
+        (9035, "Tom"),
+    ],
+    "sintel": [(9041, "Sintel (voice)"), (9042, "Shaman (voice)")],
+    "elephants_dream": [(9051, "Proog (voice)"), (9052, "Emo (voice)")],
+    "tears_of_steel": [(9061, "Old Thom"), (9062, "Barley"), (9063, "Captain")],
+    "cosmos_laundromat": [(9071, "Victor (voice)"), (9072, "Franck (voice)")],
+    "big_buck_bunny": [
+        (9081, "Himself"),
+        (9082, "Flying squirrel"),
+        (9083, "Red squirrel"),
+        (9084, "Chinchilla"),
+    ],
+    "series_caminandes": [(9091, "The llama"), (9092, "The penguin")],
+}
+
+
+def _cast_list(key: str) -> list[dict]:
+    return [
+        {
+            "id": person_id,
+            "name": PEOPLE[person_id]["name"],
+            "character": character,
+            "photo": art("cast", f"{PEOPLE[person_id]['photo']}.jpg") if PEOPLE[person_id]["photo"] else None,
+        }
+        for person_id, character in CREDITS.get(key, [])
+    ]
+
+
+def _cast_string(key: str) -> str:
+    return ", ".join(PEOPLE[person_id]["name"] for person_id, _ in CREDITS.get(key, []))
+
+
+_SERIES_KEYS: dict[int, str] = {
+    2001: "series_blender_open_movies",
+    2002: "series_blender_studio_shorts",
+    2004: "series_caminandes",
+}
+def _art_key(url: str) -> str:
+    return url.split("/assets/art/")[1].split("/")[0]
+
+
+# series id -> film keys it includes as episodes
+_SERIES_FILMS: dict[int, set[str]] = {
+    series_id: {
+        _art_key(episode["info"]["movie_image"])
+        for episodes in detail["episodes"].values()
+        for episode in episodes
+    }
+    & set(FILMS)
+    for series_id, detail in SERIES_INFO.items()
+}
+
+
+def _related_movie(key: str) -> dict:
+    vod = VOD_BY_ID[_FILM_IDS[key]]
+    return {"type": "movie", "id": int(vod["stream_id"]), "name": vod["name"], "cover": vod["stream_icon"]}
+
+
+def _related_series(series_id: int) -> dict:
+    series = SERIES_BY_ID[series_id]
+    return {"type": "series", "id": series_id, "name": series["name"], "cover": series["cover"]}
+
+
+def _film_related(key: str, limit: int = 10) -> list[dict]:
+    """Series that include the film, then films sharing the most categories (closest year first)."""
+    film = FILMS[key]
+    categories = set(film["categories"])
+    year = release_year(film["released"])
+    others = [other for other in FILMS if other != key and categories & set(FILMS[other]["categories"])]
+    others.sort(
+        key=lambda other: (
+            -len(categories & set(FILMS[other]["categories"])),
+            abs(release_year(FILMS[other]["released"]) - year),
+        )
+    )
+    series = [_related_series(sid) for sid, films in _SERIES_FILMS.items() if key in films]
+    return (series + [_related_movie(other) for other in others])[:limit]
+
+
+def _series_related(series_id: int, limit: int = 10) -> list[dict]:
+    """The other series, then films from this series' genre that it doesn't already include."""
+    genre_films = [
+        key
+        for key in _ORDER
+        if key not in _SERIES_FILMS[series_id] and 11 in FILMS[key]["categories"]
+    ]
+    series = [_related_series(sid) for sid in (s["series_id"] for s in SERIES) if sid != series_id]
+    return (series + [_related_movie(key) for key in genre_films])[:limit]
+
+
+for _key, _stream_id in _FILM_IDS.items():
+    VOD_INFO[_stream_id]["cast_list"] = _cast_list(_key)
+    VOD_INFO[_stream_id]["related"] = _film_related(_key)
+    if CREDITS.get(_key):
+        VOD_INFO[_stream_id]["cast"] = VOD_INFO[_stream_id]["actors"] = _cast_string(_key)
+
+# Collection series credit the casts of the films they include.
+for _series_id, _films in _SERIES_FILMS.items():
+    _key = _SERIES_KEYS[_series_id]
+    if _key not in CREDITS and _films:
+        _seen: set[int] = set()
+        _collected = [
+            (pid, role)
+            for film in _ORDER
+            if film in _films
+            for pid, role in CREDITS.get(film, [])
+            if not (pid in _seen or _seen.add(pid))
+        ]
+        # Pictured members lead the row.
+        CREDITS[_key] = sorted(_collected, key=lambda credit: PEOPLE[credit[0]]["photo"] is None)
+
+for _series in SERIES:
+    _key = _SERIES_KEYS[_series["series_id"]]
+    _series["cast_list"] = _cast_list(_key)
+    _series["related"] = _series_related(_series["series_id"])
+    _series["cast"] = _cast_string(_key)
+
+
+def actor_filmography(person_id: int | None, name: str | None) -> dict | None:
+    """m3u-editor's get_actor_filmography shape, limited to this library."""
+    if person_id not in PEOPLE and name:
+        person_id = next(
+            (pid for pid, person in PEOPLE.items() if person["name"].lower() == name.strip().lower()),
+            None,
+        )
+    person = PEOPLE.get(person_id)
+    if person is None:
+        return None
+    credits = []
+    for key, roles in CREDITS.items():
+        character = next((role for pid, role in roles if pid == person_id), None)
+        if character is None:
+            continue
+        if key in _FILM_IDS:
+            vod = VOD_BY_ID[_FILM_IDS[key]]
+            credits.append(
+                {
+                    "tmdb_id": int(vod["stream_id"]),
+                    "title": vod["name"],
+                    "media_type": "movie",
+                    "character": character,
+                    "year": vod["year"],
+                    "poster_url": vod["stream_icon"],
+                    "in_library": True,
+                    "local_id": int(vod["stream_id"]),
+                }
+            )
+        else:
+            series_id = next(sid for sid, skey in _SERIES_KEYS.items() if skey == key)
+            series = SERIES_BY_ID[series_id]
+            credits.append(
+                {
+                    "tmdb_id": series_id,
+                    "title": series["name"],
+                    "media_type": "tv",
+                    "character": character,
+                    "year": series["releaseDate"][:4],
+                    "poster_url": series["cover"],
+                    "in_library": True,
+                    "local_id": series_id,
+                }
+            )
+    return {
+        "person": {
+            "name": person["name"],
+            "photo": art("cast", f"{person['photo']}.jpg") if person["photo"] else None,
+        },
+        "credits": credits,
+    }

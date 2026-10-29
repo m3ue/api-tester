@@ -53,6 +53,7 @@ from app.data import (
     VOD_INFO,
     VOD_STREAMS,
     LIVE_HLS_URL,
+    actor_filmography,
 )
 from app.epg import get_day_epg, get_full_epg, get_short_epg
 from app.icons import generate_channel_icon
@@ -263,6 +264,8 @@ async def player_api(
             "rating_5based": meta["rating_5based"],
             "backdrop_path": meta["backdrop_path"],
             "clearlogo": meta["clearlogo"],
+            "cast_list": meta["cast_list"],
+            "related": meta["related"],
             "tmdb": meta["tmdb"],
             "tmdb_id": meta["tmdb_id"],
             "youtube_trailer": meta["youtube_trailer"],
@@ -401,6 +404,17 @@ async def player_api(
                 epg_id = channel.get("epg_channel_id", "")
                 result[sid] = get_day_epg(epg_id, day, now, details=with_details)
         return JSONResponse(result)
+
+    # ── actor filmography (m3u-editor extension) ──────────────────────────
+    if act == "get_actor_filmography":
+        person_id = request.query_params.get("person_id")
+        filmography = actor_filmography(
+            int(person_id) if person_id and person_id.isdigit() else None,
+            request.query_params.get("name"),
+        )
+        if filmography is None:
+            return JSONResponse({"error": "Person not found"}, status_code=404)
+        return JSONResponse(filmography)
 
     # ── M3U plus (redirect to get.php) ────────────────────────────────────
     if act == "m3u_plus":

@@ -59,6 +59,8 @@ Movies and series are listed **newest first**, and `added` follows the same orde
 
 **EPG:** Generated from a looping schedule per channel, with variable-length programmes, so any date is populated. `get_epg_batch` returns a whole UTC day per call (`date`, default today) like m3u-editor. With `details=1`, the film channels (Open Movie Channel, Classic Cinema, Kids Zone) include artwork, category, year and season/episode numbers.
 
+**Detail pages:** `get_vod_info` and `get_series_info` include a `cast_list` (with photos and characters) and `related` titles from the library, and tapping a cast member opens their filmography (`get_actor_filmography`).
+
 **Viewers and progress:** Two fixed viewers (Demo, Kids). Progress is kept in memory, and each viewer starts with a few seeded entries so Continue Watching is populated on a fresh install. Restarting the server resets it.
 
 **Artwork:** Posters (780x1170), backdrops (1920x1080), and title logos (`clearlogo`) are self-hosted under `/assets/art/`. See [Artwork](#artwork).
@@ -89,6 +91,7 @@ All films and artwork are released under Creative Commons Attribution licenses o
 - **Blender Foundation / Blender Studio** ([studio.blender.org](https://studio.blender.org)), CC BY 3.0 / 4.0: Elephants Dream, Big Buck Bunny, Sintel, Tears of Steel, Cosmos Laundromat, Glass Half, Hero, Spring, Coffee Run, Sprite Fright, Charge, and Caminandes (Pablo Vazquez and the Blender Foundation).
 - **Public domain** (United States): Nosferatu (1922), The General (1926), His Girl Friday (1940), Night of the Living Dead (1968).
 - Posters, stills and logos via [Wikimedia Commons](https://commons.wikimedia.org); composed posters and title logos are derived from those films.
+- Cast photos: public-domain portraits and film stills of the classic-film actors from Wikimedia Commons. The Blender films credit their characters, cropped from the films and their posters, rather than photos of the voice actors.
 
 ## Supported Xtream API actions
 
@@ -106,6 +109,7 @@ All films and artwork are released under Creative Commons Attribution licenses o
 | `get_short_epg`         | ✅ |
 | `get_epg_batch`         | ✅ (whole day per `date`, `details=1` extras) |
 | `get_viewers`           | ✅ (fixed demo viewers) |
+| `get_actor_filmography` | ✅ (cast members of this library) |
 | `get_progress` / `get_series_progress` / `get_recently_watched` / `update_progress` | ✅ (in memory, seeded) |
 | `get_simple_data_table` | ✅ |
 | `m3u_plus`              | ✅ (redirects to `/get.php`) |

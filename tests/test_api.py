@@ -494,3 +494,65 @@ def test_get_series_progress():
 def test_progress_unknown_viewer():
     r = client.get(f"{BASE}&action=get_recently_watched&viewer_id=nobody")
     assert r.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Cast, related and filmography
+# ---------------------------------------------------------------------------
+
+
+def test_vod_info_cast_list_and_related():
+    info = client.get(f"{BASE}&action=get_vod_info&vod_id=1102").json()["info"]
+    names = [member["name"] for member in info["cast_list"]]
+    assert names[:2] == ["Cary Grant", "Rosalind Russell"]
+    assert info["cast_list"][0]["character"] == "Walter Burns"
+    assert info["cast_list"][0]["photo"].endswith("/cast/cary_grant.jpg")
+    assert info["cast"].startswith("Cary Grant")
+    related = info["related"]
+    assert related and all(item["id"] != 1102 for item in related)
+    vod_ids = {int(v["stream_id"]) for v in client.get(f"{BASE}&action=get_vod_streams").json()}
+    assert all(item["id"] in vod_ids for item in related if item["type"] == "movie")
+
+
+def test_film_related_leads_with_its_series():
+    info = client.get(f"{BASE}&action=get_vod_info&vod_id=1012").json()["info"]
+    assert info["related"][0] == {
+        "type": "series",
+        "id": 2002,
+        "name": "Blender Studio Shorts",
+        "cover": info["related"][0]["cover"],
+    }
+
+
+def test_series_info_cast_list_and_related():
+    info = client.get(f"{BASE}&action=get_series_info&series_id=2004").json()["info"]
+    assert [member["name"] for member in info["cast_list"]] == ["Koro", "Oti"]
+    assert all(item["id"] != 2004 for item in info["related"] if item["type"] == "series")
+
+
+def test_every_cast_photo_exists():
+    from app.config import BASE_URL
+    from app.data import SERIES, VOD_INFO
+
+    art_root = Path(__file__).resolve().parent.parent / "app" / "static" / "art"
+    for payload in [*VOD_INFO.values(), *SERIES]:
+        for member in payload["cast_list"]:
+            if member["photo"]:
+                path = member["photo"].removeprefix(f"{BASE_URL}/assets/art/")
+                assert (art_root / path).is_file(), member
+
+
+def test_actor_filmography_by_id_and_name():
+    data = client.get(f"{BASE}&action=get_actor_filmography&person_id=9041").json()
+    assert data["person"]["name"] == "Halina Reijn"
+    titles = {credit["title"]: credit for credit in data["credits"]}
+    assert titles["Sintel"]["media_type"] == "movie"
+    assert titles["Sintel"]["local_id"] == 1004
+    assert titles["Blender Open Movies"]["media_type"] == "tv"
+    by_name = client.get(f"{BASE}&action=get_actor_filmography&name=koro").json()
+    assert by_name["credits"][0]["local_id"] == 2004
+
+
+def test_actor_filmography_unknown_person():
+    r = client.get(f"{BASE}&action=get_actor_filmography&person_id=1")
+    assert r.status_code == 404

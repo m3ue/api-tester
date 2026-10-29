@@ -182,6 +182,44 @@ SERIES: dict[str, dict] = {
 }
 
 
+# Cast photos: (source, centre x, centre y, side), all fractions of the source
+# width. source is a Commons file, or "art:<key>" for an already-built
+# backdrop. Classic-film actors use public-domain portraits and film stills;
+# the Blender films use their characters as seen on screen, not photos of the
+# (living) voice actors.
+CAST: dict[str, tuple[str, float, float, float]] = {
+    "cary_grant": ("Cary Grant, 1932.jpg", 0.55, 0.28, 0.5),
+    "rosalind_russell": ("Rosalind Russell (1907-1976) portrait.jpg", 0.48, 0.36, 0.5),
+    "ralph_bellamy": ("Ralph Bellamy by A. L. Whitey Schafer.jpg", 0.47, 0.3, 0.55),
+    "buster_keaton": ('Buster Keaton in "The General" LCCN2014710087.jpg', 0.47, 0.3, 0.45),
+    "marion_mack": ("Marion Mack - Nov 1921 EH.jpg", 0.3, 0.3, 0.55),
+    "glen_cavender": ("Glen Cavender.jpg", 0.5, 0.28, 0.5),
+    "max_schreck": (
+        "Max Schreck as Count Orlok in Nosferatu \u2013 Eine Symphonie des Grauens (1922).jpg",
+        0.47, 0.12, 0.35,
+    ),
+    "gustav_von_wangenheim": ("Gustav von Wangenheim 1922.jpg", 0.52, 0.27, 0.5),
+    "alexander_granach": ("Alexander Granach by Eberth.jpg", 0.47, 0.38, 0.65),
+    "duane_jones": ("Duane Jones NLD.jpg", 0.7, 0.38, 0.35),
+    "judith_odea": ("Judith O'Dea clutching grave in Night of the Living Dead bw.jpg", 0.4, 0.4, 0.38),
+    "karl_hardman": ("Karl Hardman as Harry Cooper in Night of the Living Dead.png", 0.48, 0.38, 0.38),
+    "marilyn_eastman": ("Marilyn Eastman as Helen Cooper in Night of the Living Dead.png", 0.42, 0.25, 0.28),
+    "bunny": ("art:big_buck_bunny", 0.5, 0.45, 0.45),
+    "frank": ("Big.Buck.Bunny.-.Frank.Rinky.Gimera.png", 0.27, 0.45, 0.24),
+    "rinky": ("Big.Buck.Bunny.-.Frank.Rinky.Gimera.png", 0.53, 0.32, 0.2),
+    "gimera": ("Big.Buck.Bunny.-.Frank.Rinky.Gimera.png", 0.7, 0.58, 0.2),
+    "koro": ("art:series_caminandes", 0.75, 0.25, 0.2),
+    "oti": (
+        "Blender Foundation - Caminandes - Episode 3 - Llamigos - Koro and Oti share more food to eat at night.png",
+        0.57, 0.57, 0.15,
+    ),
+    "sintel": ("art:sintel", 0.47, 0.45, 0.4),
+    "proog": ("Elephants Dream - Final Poster Source.png", 0.53, 0.22, 0.15),
+    "emo": ("Elephants Dream - Final Poster Source.png", 0.4, 0.25, 0.15),
+}
+CAST_SIZE = 400
+
+
 # ---------------------------------------------------------------------------
 # Commons fetching
 # ---------------------------------------------------------------------------
@@ -226,6 +264,38 @@ def _commons_image(file_name: str, min_width: int, seek: int | None = None) -> I
     width = next((w for w in _COMMONS_WIDTHS if w >= min_width), _COMMONS_WIDTHS[-1])
     data = _get(_commons_thumb(file_name, width, seek))
     return Image.open(io.BytesIO(data)).convert("RGBA")
+
+
+def _commons_scaled(file_name: str, width: int) -> Image.Image:
+    """Up to `width` wide, never upscaled (the API caps the thumb at the original)."""
+    query = urllib.parse.urlencode(
+        {
+            "action": "query",
+            "titles": f"File:{file_name}",
+            "prop": "imageinfo",
+            "iiprop": "url",
+            "iiurlwidth": width,
+            "format": "json",
+        }
+    )
+    info = _get(f"https://commons.wikimedia.org/w/api.php?{query}")
+    import json
+
+    page = next(iter(json.loads(info)["query"]["pages"].values()))
+    url = page["imageinfo"][0].get("thumburl") or page["imageinfo"][0]["url"]
+    return Image.open(io.BytesIO(_get(url))).convert("RGB")
+
+
+def _cast_photo(source: str, cx: float, cy: float, side: float) -> Image.Image:
+    if source.startswith("art:"):
+        image = Image.open(OUT / source.removeprefix("art:") / "backdrop.jpg").convert("RGB")
+    else:
+        image = _commons_scaled(source, 1920)
+    size = side * image.width
+    left = min(max(cx * image.width - size / 2, 0), image.width - size)
+    top = min(max(cy * image.height - size / 2, 0), max(image.height - size, 0))
+    crop = image.crop((round(left), round(top), round(left + size), round(top + size)))
+    return crop.resize((CAST_SIZE, CAST_SIZE), Image.LANCZOS)
 
 
 # ---------------------------------------------------------------------------
@@ -374,6 +444,13 @@ def build(force: bool = False) -> None:
             logo = _generate_logo(spec["title"])
             logo.thumbnail((900, 360), Image.LANCZOS)
             logo.save(folder / "logo.png", optimize=True)
+
+
+    for slug, (source, cx, cy, side) in CAST.items():
+        path = OUT / "cast" / f"{slug}.jpg"
+        if force or not path.exists():
+            print(f"cast/{slug}")
+            _save_jpeg(_cast_photo(source, cx, cy, side), path)
 
 
 if __name__ == "__main__":
