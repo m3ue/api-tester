@@ -1,0 +1,380 @@
+"""
+Build the self-hosted artwork served from /assets/art/.
+
+Everything is fetched once from Wikimedia Commons (all CC BY or public domain,
+see the Credits section of the README), resized, and committed under
+app/static/art/, so the running server never hotlinks a third party.
+Hotlinking Commons from the app failed intermittently: Wikimedia answers
+bot-like clients (the app's dart:io User-Agent included) with
+`429 Your bot is making too many requests`, which left posters blank until a
+later reload.
+
+Commons renders a still from any second of a hosted video via its
+`seek=` thumbnail parameter, which is how the backdrops and episode stills are
+pulled from the films themselves without downloading the videos.
+
+Usage (from the repo root; re-running only fetches what's missing):
+
+    .venv/bin/python tools/build_art.py
+    .venv/bin/python tools/build_art.py --force   # rebuild everything
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "app" / "static" / "art"
+CACHE = ROOT / ".art-cache"
+FONT = ROOT / "tools" / "fonts" / "PlusJakartaSans-Variable.woff2"
+UA = {"User-Agent": "m3u-api-tester/1.0 (https://github.com/m3ue; hello@sparkison.dev)"}
+
+POSTER_SIZE = (780, 1170)
+BACKDROP_SIZE = (1920, 1080)
+
+# Commons only renders these thumbnail widths; anything else is a 400.
+_COMMONS_WIDTHS = (330, 500, 960, 1280, 1920, 3840)
+
+# ---------------------------------------------------------------------------
+# Manifest
+# ---------------------------------------------------------------------------
+# poster:   Commons file name, or None to compose one from the backdrop
+# backdrop: (Commons video, second) for a frame grab, or a Commons still
+# logo:     Commons file name for a real title logo, or None to generate one
+# focus:    horizontal focus (0-1) when cropping a composed poster from the frame
+# backdrop_vfocus: vertical focus (0-1) when the backdrop is cropped from a portrait image
+
+TITLES: dict[str, dict] = {
+    # Blender films
+    "charge": {
+        "title": "Charge",
+        "poster": "Charge-movie poster.jpg",
+        "backdrop": ("Charge - Blender Open Movie-full movie.webm", 92),
+        "logo": "Charge-movie logo.png",
+    },
+    "sprite_fright": {
+        "title": "Sprite Fright",
+        "poster": "Sprite Fright-movie poster.png",
+        # No video on Commons: crop the characters from above the poster title.
+        "backdrop": "Sprite Fright-movie poster.png",
+        "backdrop_vfocus": 0.33,
+    },
+    "coffee_run": {
+        "title": "Coffee Run",
+        "poster": "Coffee Run-movie poster.png",
+        "backdrop": ("Coffee Run - Blender Open Movie-full movie.webm", 138),
+    },
+    "spring": {
+        "title": "Spring",
+        "poster": "Spring2019PillarPosterBlender.jpg",
+        "backdrop": ("Spring - Blender Open Movie.webm", 69),
+    },
+    "hero": {
+        "title": "Hero",
+        "poster": None,
+        "backdrop": ("HERO - Blender Open Movie-full movie.webm", 60),
+        "focus": 0.78,
+    },
+    "glass_half": {
+        "title": "Glass Half",
+        "poster": None,
+        "backdrop": ("Glass Half - Blender Open Movie-full movie.webm", 28),
+        "focus": 0.72,
+    },
+    "cosmos_laundromat": {
+        "title": "Cosmos Laundromat",
+        "poster": "Cosmos Laundromat Victor Poster.jpg",
+        "backdrop": (
+            "Cosmos Laundromat - First Cycle - Official Blender Foundation release.webm",
+            548,
+        ),
+    },
+    "tears_of_steel": {
+        "title": "Tears of Steel",
+        "poster": "Tos-poster.png",
+        "backdrop": ("Tears of Steel 1080p.webm", 258),
+    },
+    "sintel": {
+        "title": "Sintel",
+        "poster": "Sintel poster.jpg",
+        "backdrop": ("Sintel movie 4K.webm", 133),
+    },
+    "big_buck_bunny": {
+        "title": "Big Buck Bunny",
+        "poster": "Big buck bunny poster big.jpg",
+        "backdrop": ("Big Buck Bunny 4K.webm", 476),
+    },
+    "elephants_dream": {
+        "title": "Elephants Dream",
+        "poster": "Elephants Dream - Final Poster Source.png",
+        "backdrop": "Elephants Dream s8 emocu.jpg",
+    },
+    # Public-domain classics
+    "night_of_the_living_dead": {
+        "title": "Night of the Living Dead",
+        "poster": "Night Of The Living Dead (1968) - Poster.jpg",
+        "backdrop": ("Night of the Living Dead (1968).webm", 3164),
+    },
+    "his_girl_friday": {
+        "title": "His Girl Friday",
+        "poster": "His Girl Friday (1940 poster).jpg",
+        "backdrop": ("His Girl Friday (1940).webm", 4138),
+    },
+    "the_general": {
+        "title": "The General",
+        "poster": "The General (1926) - Movie Poster 2.png",
+        "backdrop": ("The General (1926).webm", 3414),
+    },
+    "nosferatu": {
+        "title": "Nosferatu",
+        "poster": None,
+        "backdrop": "Nosferatu (1922) - Count Orlok Standing In A Wooden Doorway.png",
+        "focus": 0.5,
+    },
+    # Caminandes episodes (stills only; the series gets a composed poster)
+    "caminandes_1": {
+        "title": "Llama Drama",
+        "poster": None,
+        "backdrop": "Pablo Vazquez - Caminandes - Episode 1 - Llama Drama - Cover thumbnail.png",
+        "logo": False,
+    },
+    "caminandes_2": {
+        "title": "Gran Dillama",
+        "poster": None,
+        "backdrop": "Blender Foundation - Caminandes - Episode 2 - Gran Dillama - Cover thumbnail.png",
+        "logo": False,
+    },
+    "caminandes_3": {
+        "title": "Llamigos",
+        "poster": None,
+        "backdrop": "Blender Foundation - Caminandes - Episode 3 - Llamigos - Cover thumbnail.png",
+        "logo": False,
+    },
+}
+
+# Series artwork, composed from a title's backdrop.
+SERIES: dict[str, dict] = {
+    "series_caminandes": {
+        "title": "Caminandes",
+        # A clean frame: the episode cover thumbnails carry their own title text.
+        "frame": ("Caminandes - Gran Dillama - Blender Foundation's new Open Movie.webm", 21),
+        "focus": 0.72,
+    },
+    "series_blender_open_movies": {
+        "title": "Blender Open Movies",
+        "from": "sintel",
+        "focus": 0.55,
+    },
+    "series_blender_studio_shorts": {
+        "title": "Blender Studio Shorts",
+        "from": "spring",
+        "focus": 0.5,
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# Commons fetching
+# ---------------------------------------------------------------------------
+
+
+def _commons_thumb(file_name: str, width: int, seek: int | None = None) -> str:
+    name = file_name.replace(" ", "_")
+    digest = hashlib.md5(name.encode()).hexdigest()
+    quoted = urllib.parse.quote(name)
+    prefix = f"{width}px-" + (f"seek%3D{seek}-" if seek is not None else "")
+    # Video thumbnails are rendered as JPEG; stills keep their own extension.
+    suffix = ".jpg" if name.lower().endswith((".webm", ".ogv")) else ""
+    return (
+        "https://upload.wikimedia.org/wikipedia/commons/thumb/"
+        f"{digest[0]}/{digest[:2]}/{quoted}/{prefix}{quoted}{suffix}"
+    )
+
+
+def _get(url: str) -> bytes:
+    """GET with a cache and polite 429 backoff (Commons throttles render misses)."""
+    CACHE.mkdir(exist_ok=True)
+    cached = CACHE / hashlib.sha1(url.encode()).hexdigest()
+    if cached.exists():
+        return cached.read_bytes()
+    for _ in range(10):
+        try:
+            request = urllib.request.Request(url, headers=UA)
+            data = urllib.request.urlopen(request, timeout=180).read()
+            cached.write_bytes(data)
+            time.sleep(2)
+            return data
+        except urllib.error.HTTPError as error:
+            if error.code != 429:
+                raise
+            wait = int(error.headers.get("retry-after") or 15) + 3
+            print(f"  429, waiting {wait}s")
+            time.sleep(wait)
+    raise RuntimeError(f"gave up on {url}")
+
+
+def _commons_image(file_name: str, min_width: int, seek: int | None = None) -> Image.Image:
+    width = next((w for w in _COMMONS_WIDTHS if w >= min_width), _COMMONS_WIDTHS[-1])
+    data = _get(_commons_thumb(file_name, width, seek))
+    return Image.open(io.BytesIO(data)).convert("RGBA")
+
+
+# ---------------------------------------------------------------------------
+# Image helpers
+# ---------------------------------------------------------------------------
+
+
+def _font(size: int, weight: bytes = b"ExtraBold") -> ImageFont.FreeTypeFont:
+    font = ImageFont.truetype(str(FONT), size)
+    font.set_variation_by_name(weight)
+    return font
+
+
+def _cover(
+    image: Image.Image, size: tuple[int, int], focus: float = 0.5, vfocus: float = 0.5
+) -> Image.Image:
+    """Scale to fill `size`, cropping the overflow around a focus point."""
+    target_w, target_h = size
+    scale = max(target_w / image.width, target_h / image.height)
+    resized = image.resize(
+        (round(image.width * scale), round(image.height * scale)), Image.LANCZOS
+    )
+    left = round((resized.width - target_w) * focus)
+    top = round((resized.height - target_h) * vfocus)
+    return resized.crop((left, top, left + target_w, top + target_h))
+
+
+def _wrap(text: str, font: ImageFont.FreeTypeFont, max_width: int) -> list[str]:
+    lines: list[str] = []
+    for word in text.split():
+        candidate = f"{lines[-1]} {word}" if lines else word
+        if lines and font.getlength(candidate) <= max_width:
+            lines[-1] = candidate
+        else:
+            lines.append(word)
+    return lines
+
+
+def _compose_poster(backdrop: Image.Image, title: str, focus: float) -> Image.Image:
+    """A 2:3 poster cropped from a frame, darkened at the base, titled."""
+    poster = _cover(backdrop.convert("RGB"), POSTER_SIZE, focus)
+    shade = Image.new("L", POSTER_SIZE, 0)
+    shade_draw = ImageDraw.Draw(shade)
+    start = int(POSTER_SIZE[1] * 0.5)
+    for y in range(start, POSTER_SIZE[1]):
+        alpha = int(235 * ((y - start) / (POSTER_SIZE[1] - start)) ** 1.4)
+        shade_draw.line([(0, y), (POSTER_SIZE[0], y)], fill=alpha)
+    poster.paste(Image.new("RGB", POSTER_SIZE, (8, 8, 14)), (0, 0), shade)
+
+    draw = ImageDraw.Draw(poster)
+    margin = 56
+    size = 116
+    font = _font(size)
+    lines = _wrap(title.upper(), font, POSTER_SIZE[0] - margin * 2)
+    while len(lines) > 3 or any(font.getlength(line) > POSTER_SIZE[0] - margin * 2 for line in lines):
+        size -= 6
+        font = _font(size)
+        lines = _wrap(title.upper(), font, POSTER_SIZE[0] - margin * 2)
+    line_height = int(size * 1.02)
+    y = POSTER_SIZE[1] - margin - line_height * len(lines)
+    for line in lines:
+        width = font.getlength(line)
+        draw.text(((POSTER_SIZE[0] - width) / 2, y), line, font=font, fill=(255, 255, 255))
+        y += line_height
+    return poster
+
+
+def _generate_logo(title: str) -> Image.Image:
+    """A transparent white title wordmark with a soft shadow (clearlogo)."""
+    font = _font(150)
+    lines = _wrap(title, font, 1300)
+    line_height = 160
+    width = int(max(font.getlength(line) for line in lines)) + 40
+    height = line_height * len(lines) + 40
+    text = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(text)
+    for index, line in enumerate(lines):
+        draw.text((20, 10 + index * line_height), line, font=font, fill=255)
+    shadow = text.filter(ImageFilter.GaussianBlur(10)).point(lambda v: int(v * 0.55))
+    logo = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    logo.paste((0, 0, 0, 255), (4, 6), shadow)
+    logo.paste((255, 255, 255, 255), (0, 0), text)
+    return logo.crop(logo.getbbox())
+
+
+def _save_jpeg(image: Image.Image, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.convert("RGB").save(path, "JPEG", quality=86, optimize=True, progressive=True)
+
+
+# ---------------------------------------------------------------------------
+# Build
+# ---------------------------------------------------------------------------
+
+
+def build(force: bool = False) -> None:
+    backdrops: dict[str, Image.Image] = {}
+    for key, spec in TITLES.items():
+        folder = OUT / key
+        print(key)
+        source = spec["backdrop"]
+        if isinstance(source, tuple):
+            frame = _commons_image(source[0], BACKDROP_SIZE[0], seek=source[1])
+        else:
+            frame = _commons_image(source, BACKDROP_SIZE[0])
+        backdrop = _cover(
+            frame.convert("RGB"), BACKDROP_SIZE, vfocus=spec.get("backdrop_vfocus", 0.5)
+        )
+        backdrops[key] = backdrop
+        if force or not (folder / "backdrop.jpg").exists():
+            _save_jpeg(backdrop, folder / "backdrop.jpg")
+
+        if spec.get("poster") is not None or not key.startswith("caminandes_"):
+            if force or not (folder / "poster.jpg").exists():
+                if spec.get("poster"):
+                    source_poster = _commons_image(spec["poster"], 960)
+                    poster = _cover(source_poster.convert("RGB"), POSTER_SIZE)
+                else:
+                    poster = _compose_poster(backdrop, spec["title"], spec.get("focus", 0.5))
+                _save_jpeg(poster, folder / "poster.jpg")
+
+        logo_spec = spec.get("logo")
+        if logo_spec is not False and (force or not (folder / "logo.png").exists()):
+            if logo_spec:
+                logo = _commons_image(logo_spec, 960)
+                logo = logo.crop(logo.getbbox())
+            else:
+                logo = _generate_logo(spec["title"])
+            logo.thumbnail((900, 360), Image.LANCZOS)
+            logo.save(folder / "logo.png", optimize=True)
+
+    for key, spec in SERIES.items():
+        folder = OUT / key
+        print(key)
+        if "frame" in spec:
+            video, seek = spec["frame"]
+            frame = _commons_image(video, BACKDROP_SIZE[0], seek=seek)
+            backdrop = _cover(frame.convert("RGB"), BACKDROP_SIZE)
+        else:
+            backdrop = backdrops[spec["from"]]
+        if force or not (folder / "backdrop.jpg").exists():
+            _save_jpeg(backdrop, folder / "backdrop.jpg")
+        if force or not (folder / "poster.jpg").exists():
+            _save_jpeg(_compose_poster(backdrop, spec["title"], spec["focus"]), folder / "poster.jpg")
+        if force or not (folder / "logo.png").exists():
+            logo = _generate_logo(spec["title"])
+            logo.thumbnail((900, 360), Image.LANCZOS)
+            logo.save(folder / "logo.png", optimize=True)
+
+
+if __name__ == "__main__":
+    build(force="--force" in sys.argv)

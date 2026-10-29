@@ -2,6 +2,9 @@
 API integration tests using FastAPI's TestClient.
 """
 
+from datetime import datetime, timezone
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -289,13 +292,44 @@ def test_get_m3u_unauth():
 
 
 def test_get_epg_batch():
+    # Like m3u-editor: a whole day per call, `limit` ignored.
     r = client.get(f"{BASE}&action=get_epg_batch&stream_ids=101,201&limit=2")
     assert r.status_code == 200
     data = r.json()
     assert isinstance(data, dict)
     assert "101" in data
     assert "201" in data
-    assert len(data["101"]) == 2
+    assert len(data["101"]) > 2
+
+
+def test_get_epg_batch_covers_requested_day_without_gaps():
+    r = client.get(f"{BASE}&action=get_epg_batch&stream_ids=303&date=2026-10-29")
+    listings = r.json()["303"]
+    starts = [int(p["start_timestamp"]) for p in listings]
+    stops = [int(p["stop_timestamp"]) for p in listings]
+    day_start = int(datetime(2026, 10, 29, tzinfo=timezone.utc).timestamp())
+    assert starts[0] <= day_start
+    assert stops[-1] >= day_start + 86400
+    assert all(stops[i] == starts[i + 1] for i in range(len(listings) - 1))
+
+
+def test_get_epg_batch_details_carry_artwork():
+    r = client.get(f"{BASE}&action=get_epg_batch&stream_ids=304&details=1")
+    listing = next(p for p in r.json()["304"] if p["title"] != "Silver Screen Stories")
+    assert listing["poster_url"].endswith("/poster.jpg")
+    assert listing["backdrop_url"].endswith("/backdrop.jpg")
+    assert listing["category"] == "Movie"
+    assert listing["year"] > 1900
+
+
+def test_get_epg_batch_without_details_omits_extras():
+    r = client.get(f"{BASE}&action=get_epg_batch&stream_ids=304")
+    assert all("poster_url" not in p for p in r.json()["304"])
+
+
+def test_get_epg_batch_invalid_date():
+    r = client.get(f"{BASE}&action=get_epg_batch&stream_ids=101&date=yesterday")
+    assert r.status_code == 400
 
 
 def test_get_epg_batch_unknown_ids():
@@ -336,3 +370,127 @@ def test_health_endpoint():
 def test_root_endpoint():
     r = client.get("/")
     assert r.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Catalog order and artwork
+# ---------------------------------------------------------------------------
+
+
+def test_vod_streams_newest_first():
+    data = client.get(f"{BASE}&action=get_vod_streams").json()
+    years = [int(v["year"]) for v in data]
+    added = [int(v["added"]) for v in data]
+    assert years == sorted(years, reverse=True)
+    assert added == sorted(added, reverse=True)
+
+
+def test_series_newest_first():
+    data = client.get(f"{BASE}&action=get_series").json()
+    modified = [int(s["last_modified"]) for s in data]
+    assert modified == sorted(modified, reverse=True)
+
+
+def test_every_referenced_art_file_exists():
+    from app.config import BASE_URL
+    from app.data import SERIES, SERIES_INFO, VOD_INFO, VOD_STREAMS
+
+    urls = [v["stream_icon"] for v in VOD_STREAMS]
+    for info in VOD_INFO.values():
+        urls += [info["cover_big"], info["clearlogo"], *info["backdrop_path"]]
+    for series in SERIES:
+        urls += [series["cover"], series["clearlogo"], *series["backdrop_path"]]
+    for detail in SERIES_INFO.values():
+        urls += [season["cover"] for season in detail["seasons"]]
+        for episodes in detail["episodes"].values():
+            urls += [episode["info"]["movie_image"] for episode in episodes]
+    art_root = Path(__file__).resolve().parent.parent / "app" / "static" / "art"
+    for url in urls:
+        assert url.startswith(f"{BASE_URL}/assets/art/"), url
+        assert (art_root / url.removeprefix(f"{BASE_URL}/assets/art/")).is_file(), url
+
+
+def test_art_is_served_with_cache_headers():
+    r = client.get("/assets/art/big_buck_bunny/poster.jpg")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/jpeg"
+    assert "max-age" in r.headers["cache-control"]
+
+
+def test_vod_info_has_clearlogo():
+    data = client.get(f"{BASE}&action=get_vod_info&vod_id=1012").json()
+    assert data["info"]["clearlogo"].endswith("/charge/logo.png")
+
+
+# ---------------------------------------------------------------------------
+# Viewers and progress
+# ---------------------------------------------------------------------------
+
+DEMO_VIEWER = "01JDEMOVIEWER0000000000ADMN"
+
+
+def test_get_viewers():
+    data = client.get(f"{BASE}&action=get_viewers").json()
+    assert data[0]["ulid"] == DEMO_VIEWER
+    assert data[0]["is_admin"] is True
+
+
+def test_recently_watched_is_seeded_and_enriched():
+    data = client.get(
+        f"{BASE}&action=get_recently_watched&viewer_id={DEMO_VIEWER}&limit=20"
+    ).json()
+    assert len(data) >= 3
+    updated = [entry["updated_at"] for entry in data]
+    assert updated == sorted(updated, reverse=True)
+    movie = next(entry for entry in data if entry["content_type"] == "vod")
+    assert movie["title"] and movie["thumbnail_url"] and movie["backdrop_url"]
+    episode = next(entry for entry in data if entry["content_type"] == "episode")
+    assert episode["series_id"] and episode["episode_number"]
+
+
+def test_update_progress_round_trip():
+    body = {
+        "viewer_id": DEMO_VIEWER,
+        "content_type": "vod",
+        "stream_id": "1103",
+        "position_seconds": "600",
+        "duration_seconds": "4724",
+        "completed": "false",
+    }
+    r = client.post(f"{BASE}&action=update_progress", json=body)
+    assert r.status_code == 200
+    data = client.get(
+        f"{BASE}&action=get_progress&viewer_id={DEMO_VIEWER}&content_type=vod&stream_id=1103"
+    ).json()
+    assert data["position_seconds"] == 600
+    recent = client.get(
+        f"{BASE}&action=get_recently_watched&viewer_id={DEMO_VIEWER}"
+    ).json()
+    assert recent[0]["stream_id"] == 1103
+
+
+def test_completed_progress_leaves_continue_watching():
+    body = {
+        "viewer_id": DEMO_VIEWER,
+        "content_type": "vod",
+        "stream_id": "1104",
+        "position_seconds": "5500",
+        "completed": "true",
+    }
+    client.post(f"{BASE}&action=update_progress", json=body)
+    recent = client.get(
+        f"{BASE}&action=get_recently_watched&viewer_id={DEMO_VIEWER}&limit=50"
+    ).json()
+    assert all(entry["stream_id"] != 1104 for entry in recent)
+
+
+def test_get_series_progress():
+    data = client.get(
+        f"{BASE}&action=get_series_progress&viewer_id={DEMO_VIEWER}&series_id=2004"
+    ).json()
+    assert [entry["stream_id"] for entry in data] == [6002]
+
+
+def test_progress_unknown_viewer():
+    r = client.get(f"{BASE}&action=get_recently_watched&viewer_id=nobody")
+    assert r.status_code == 404

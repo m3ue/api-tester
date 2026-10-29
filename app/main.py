@@ -9,16 +9,20 @@ GET /live/{u}/{p}/{id}.{ext}   — Live stream redirect
 GET /movie/{u}/{p}/{id}.{ext}  — VOD redirect
 GET /series/{u}/{p}/{id}.{ext} — Series episode redirect
 GET /assets/channel-icon/{id}.png - Generated live-channel logo (see app/icons.py)
+GET /assets/art/{key}/{file}   - Self-hosted posters, backdrops, logos (tools/build_art.py)
 GET /                — Health check / welcome
 """
 
 from __future__ import annotations
 
 import base64
+import json
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 from fastapi import FastAPI, Query, Request
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import (
     JSONResponse,
     PlainTextResponse,
@@ -33,7 +37,9 @@ from app.config import (
     SERVER_TIMEZONE,
     VALID_CREDENTIALS,
 )
+from app import progress
 from app.data import (
+    DEFAULT_VOD_SOURCE,
     EPISODE_SOURCES,
     LIVE_CATEGORIES,
     LIVE_STREAMS,
@@ -45,11 +51,10 @@ from app.data import (
     VOD_BY_ID,
     VOD_CATEGORIES,
     VOD_INFO,
-    VOD_SOURCES,
     VOD_STREAMS,
     LIVE_HLS_URL,
 )
-from app.epg import get_full_epg, get_short_epg
+from app.epg import get_day_epg, get_full_epg, get_short_epg
 from app.icons import generate_channel_icon
 
 app = FastAPI(
@@ -57,6 +62,17 @@ app = FastAPI(
     description="Xtream Codes compatible mock API for IPTV app testing.",
     version="1.0.0",
 )
+
+_ART_DIR = Path(__file__).parent / "static" / "art"
+app.mount("/assets/art", StaticFiles(directory=_ART_DIR, check_dir=False), name="art")
+
+
+@app.middleware("http")
+async def _cache_art(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/assets/art/") and response.status_code == 200:
+        response.headers["Cache-Control"] = "public, max-age=604800"
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -72,6 +88,21 @@ def _check_auth(username: str | None, password: str | None) -> bool:
 
 def _unauth() -> JSONResponse:
     return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+
+async def _body_fields(request: Request) -> dict:
+    """POST fields from a JSON body (the app) or a form body (other clients)."""
+    if request.method != "POST":
+        return {}
+    raw = await request.body()
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else {}
+    except ValueError:
+        form = await request.form()
+        return dict(form)
 
 
 def _missing_creds() -> JSONResponse:
@@ -140,6 +171,11 @@ async def player_api(
     stream_id: str | None = Query(default=None),
     stream_ids: str | None = Query(default=None),
     limit: int = Query(default=4),
+    date: str | None = Query(default=None),
+    details: str | None = Query(default=None),
+    viewer_id: str | None = Query(default=None),
+    content_type: str | None = Query(default=None),
+    type: str | None = Query(default=None),
 ) -> Response:
     if not username or not password:
         return _missing_creds()
@@ -226,6 +262,7 @@ async def player_api(
             "rating": meta["rating"],
             "rating_5based": meta["rating_5based"],
             "backdrop_path": meta["backdrop_path"],
+            "clearlogo": meta["clearlogo"],
             "tmdb": meta["tmdb"],
             "tmdb_id": meta["tmdb_id"],
             "youtube_trailer": meta["youtube_trailer"],
@@ -310,30 +347,59 @@ async def player_api(
         return JSONResponse({"epg_listings": listings})
 
     # ── viewers / progress (m3u-editor extensions) ────────────────────────
-    # Return empty collections so the app doesn't treat these as errors.
+    # Fixed demo viewers; progress is kept in memory (see app/progress.py).
     if act == "get_viewers":
-        return JSONResponse([])
+        return JSONResponse(progress.VIEWERS)
 
     if act == "create_viewer":
-        return JSONResponse(
-            {"id": 1, "name": "Test Viewer", "created_at": "2024-01-01T00:00:00Z"}
-        )
+        # Viewers are fixed on this server; hand back the default one.
+        return JSONResponse(progress.VIEWERS[0])
 
-    if act in ("get_progress", "get_series_progress", "get_recently_watched"):
-        return JSONResponse([])
+    if act in (
+        "get_progress",
+        "get_series_progress",
+        "get_recently_watched",
+        "update_progress",
+    ):
+        fields = await _body_fields(request)
+        viewer = viewer_id or fields.get("viewer_id")
+        if not progress.known_viewer(viewer):
+            return JSONResponse({"error": "Viewer not found"}, status_code=404)
 
-    if act == "update_progress":
+        if act == "get_progress":
+            return JSONResponse(
+                progress.get_progress(viewer, content_type or "vod", stream_id or "")
+            )
+        if act == "get_series_progress":
+            return JSONResponse(progress.get_series_progress(viewer, series_id or 0))
+        if act == "get_recently_watched":
+            return JSONResponse(
+                progress.get_recently_watched(viewer, type, max(1, min(limit, 50)))
+            )
+        if not progress.update_progress(viewer, fields):
+            return JSONResponse({"error": "Invalid progress"}, status_code=422)
         return JSONResponse({"status": "ok"})
 
     # ── EPG batch (multiple channels at once) ─────────────────────────────
+    # Like m3u-editor: one whole UTC day per call (`date`, default today);
+    # `limit` is accepted but ignored.
     if act == "get_epg_batch":
+        try:
+            day = (
+                datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                if date
+                else now
+            )
+        except ValueError:
+            return JSONResponse({"error": "Invalid date"}, status_code=400)
+        with_details = details in ("1", "true")
         ids = [s.strip() for s in (stream_ids or "").split(",") if s.strip()]
         result: dict[str, list] = {}
-        for sid in ids:
+        for sid in ids[:100]:
             channel = LIVE_STREAMS_BY_ID.get(sid)
             if channel:
                 epg_id = channel.get("epg_channel_id", "")
-                result[sid] = get_short_epg(epg_id, now, limit=limit)
+                result[sid] = get_day_epg(epg_id, day, now, details=with_details)
         return JSONResponse(result)
 
     # ── M3U plus (redirect to get.php) ────────────────────────────────────
@@ -446,8 +512,7 @@ async def movie_stream(username: str, password: str, stream_id: str):
     vod = VOD_BY_ID.get(base_id)
     if vod:
         return RedirectResponse(url=vod["direct_source"], status_code=302)
-    # Fallback to first VOD if unknown ID
-    return RedirectResponse(url=list(VOD_SOURCES.values())[0], status_code=302)
+    return RedirectResponse(url=DEFAULT_VOD_SOURCE, status_code=302)
 
 
 @app.get("/series/{username}/{password}/{episode_id}")
@@ -458,8 +523,7 @@ async def series_stream(username: str, password: str, episode_id: str):
     base_id = episode_id.split(".")[0]
     url = EPISODE_SOURCES.get(base_id)
     if not url:
-        # Fallback
-        url = list(VOD_SOURCES.values())[0]
+        url = DEFAULT_VOD_SOURCE
     return RedirectResponse(url=url, status_code=302)
 
 

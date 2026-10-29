@@ -44,24 +44,51 @@ Use these settings when adding a server in the m3u-tv app (or any Xtream player)
 
 ## What the API returns
 
-| Type       | Count | Source                                                                 |
-|------------|-------|-------------------------------------------------------------------------|
-| Live TV    | 10    | 5 rotating HLS test streams (Apple, Mux, THEOplayer)                   |
-| VOD/Movies | 8     | Real Blender Foundation open movies, each playing its own real content |
-| Series     | 3     | "Blender Open Movies" episodes match VOD titles 1:1; the other 2 series are fictional test data reusing the same rotating HLS pool as live TV |
+| Type       | Count | Source |
+|------------|-------|--------|
+| Live TV    | 11    | 5 rotating HLS test streams (Apple, Mux, THEOplayer) |
+| Movies     | 15    | 11 Blender open movies (CC BY) and 4 public-domain classics, each playing its own film |
+| Series     | 3     | Blender Studio Shorts, Caminandes, Blender Open Movies |
+
+Movies and series are listed **newest first**, and `added` follows the same order, so a "Recently Added" sort agrees with the default one.
 
 **Categories:**
-- Live: News, Sports, Entertainment, Kids, Documentary
-- VOD: Action, Animation, Short Films, Sci-Fi
-- Series: Drama, Comedy, Animation
+- Live: News, Sports, Entertainment, Movies, Kids, Documentary
+- Movies: Animation, Classic Cinema, Action, Comedy, Sci-Fi, Horror, Short Films
+- Series: Animation, Comedy, Collections
 
-**EPG:** Generated dynamically - always shows a populated 8-day guide.
+**EPG:** Generated from a looping schedule per channel, with variable-length programmes, so any date is populated. `get_epg_batch` returns a whole UTC day per call (`date`, default today) like m3u-editor. With `details=1`, the film channels (Open Movie Channel, Classic Cinema, Kids Zone) include artwork, category, year and season/episode numbers.
+
+**Viewers and progress:** Two fixed viewers (Demo, Kids). Progress is kept in memory, and each viewer starts with a few seeded entries so Continue Watching is populated on a fresh install. Restarting the server resets it.
+
+**Artwork:** Posters (780x1170), backdrops (1920x1080), and title logos (`clearlogo`) are self-hosted under `/assets/art/`. See [Artwork](#artwork).
 
 **Live stream note:** Live channels cycle across 5 distinct HLS test streams (Apple fMP4, Mux pts_shift, Mux x36xhzz, THEOplayer BBB, THEOplayer Elephants Dream) and use procedurally generated (not downloaded) channel logos - see [app/icons.py](app/icons.py).
 
-**VOD/series note:** Every VOD title and every episode in the "Blender Open Movies" series now streams its own actual film - Big Buck Bunny and Elephants Dream via THEOplayer's official HLS mirrors, the rest (Sintel, Tears of Steel, Spring, Sprite Fright, Coffee Run, Cosmos Laundromat) as direct MP4 from Internet Archive. Titles no longer play arbitrary/mismatched content. `download.blender.org` (formerly used for the Big Buck Bunny MP4) is currently behind a Cloudflare JS challenge that blocks plain HTTP clients, so it's no longer used as a source.
+**VOD/series note:** Every movie and episode streams its own film. Big Buck Bunny and Elephants Dream come from THEOplayer's official HLS mirrors, everything else as direct MP4 from Internet Archive. `download.blender.org` is behind a Cloudflare JS challenge that blocks plain HTTP clients, so it is not used.
 
 ---
+
+## Artwork
+
+The art under [app/static/art/](app/static/art/) is built once by [tools/build_art.py](tools/build_art.py) and committed. The server never hotlinks a third party: hotlinking Wikimedia Commons from the app failed intermittently, because Commons answers bot-like clients with `429 Your bot is making too many requests`, which left posters blank until a later reload.
+
+The script pulls official posters from Commons, takes backdrops and episode stills from the films themselves (Commons renders a still from any second of a hosted video), composes posters for titles without one, and generates title logos in Plus Jakarta Sans (OFL, [tools/fonts/](tools/fonts/)).
+
+```bash
+.venv/bin/python tools/build_art.py           # only builds what is missing
+.venv/bin/python tools/build_art.py --force   # rebuild everything
+```
+
+To add a title, add it to `FILMS` in [app/data.py](app/data.py) and to `TITLES` in the build script, then run it.
+
+### Credits
+
+All films and artwork are released under Creative Commons Attribution licenses or are in the public domain.
+
+- **Blender Foundation / Blender Studio** ([studio.blender.org](https://studio.blender.org)), CC BY 3.0 / 4.0: Elephants Dream, Big Buck Bunny, Sintel, Tears of Steel, Cosmos Laundromat, Glass Half, Hero, Spring, Coffee Run, Sprite Fright, Charge, and Caminandes (Pablo Vazquez and the Blender Foundation).
+- **Public domain** (United States): Nosferatu (1922), The General (1926), His Girl Friday (1940), Night of the Living Dead (1968).
+- Posters, stills and logos via [Wikimedia Commons](https://commons.wikimedia.org); composed posters and title logos are derived from those films.
 
 ## Supported Xtream API actions
 
@@ -77,6 +104,9 @@ Use these settings when adding a server in the m3u-tv app (or any Xtream player)
 | `get_series_info`       | ✅ |
 | `get_vod_info`          | ✅ |
 | `get_short_epg`         | ✅ |
+| `get_epg_batch`         | ✅ (whole day per `date`, `details=1` extras) |
+| `get_viewers`           | ✅ (fixed demo viewers) |
+| `get_progress` / `get_series_progress` / `get_recently_watched` / `update_progress` | ✅ (in memory, seeded) |
 | `get_simple_data_table` | ✅ |
 | `m3u_plus`              | ✅ (redirects to `/get.php`) |
 | DVR / recording         | — (out of scope) |
@@ -140,12 +170,17 @@ After that, every push to `main` runs tests and — if they pass — triggers a 
 
 ```
 app/
-├── config.py   — credentials & server settings
-├── data.py     — mock live / VOD / series catalogue
-├── epg.py      — dynamic EPG generator (rotates every 30 min)
-└── main.py     — FastAPI app, all routes
+├── config.py   - credentials & server settings
+├── data.py     - mock live / VOD / series catalogue
+├── epg.py      - dynamic EPG generator (looping per-channel schedules)
+├── progress.py - demo viewers and in-memory watch progress
+├── icons.py    - generated live-channel logos
+├── main.py     - FastAPI app, all routes
+└── static/art/ - built posters, backdrops and logos
+tools/
+└── build_art.py - builds static/art from Wikimedia Commons
 tests/
-└── test_api.py — full API surface coverage
+└── test_api.py - full API surface coverage
 ```
 
 All content is **static / in-memory** — no database required.
@@ -157,8 +192,8 @@ All content is **static / in-memory** — no database required.
 Edit [app/data.py](app/data.py):
 
 - **Live channels** — add entries to `LIVE_STREAMS`. Set `direct_source` to any public HLS URL.
-- **VOD** — add entries to `VOD_STREAMS` and `VOD_INFO`. Point `direct_source` to any MP4.
-- **Series** — add an entry to `SERIES`, add seasons/episodes to `SERIES_INFO`.
+- **Movies** - add an entry to `FILMS` (and a stream id to `_FILM_IDS`), then build its art (see [Artwork](#artwork)).
+- **Series** - add a `_series_payload(...)` to `_SERIES_DEFS`.
 - **EPG schedules** — extend `_EPG_SCHEDULES` in [app/epg.py](app/epg.py).
 
 ---

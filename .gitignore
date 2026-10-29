@@ -35,3 +35,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# tools/build_art.py download cache
+.art-cache/
