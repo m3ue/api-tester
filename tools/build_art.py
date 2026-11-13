@@ -17,12 +17,14 @@ Usage (from the repo root; re-running only fetches what's missing):
 
     .venv/bin/python tools/build_art.py
     .venv/bin/python tools/build_art.py --force   # rebuild everything
+    .venv/bin/python tools/build_art.py --only=sintel,series_caminandes  # rebuild these
 """
 
 from __future__ import annotations
 
 import hashlib
 import io
+import json
 import sys
 import time
 import urllib.error
@@ -47,9 +49,14 @@ _COMMONS_WIDTHS = (330, 500, 960, 1280, 1920, 3840)
 # ---------------------------------------------------------------------------
 # Manifest
 # ---------------------------------------------------------------------------
-# poster:   Commons file name, or None to compose one from the backdrop
+# poster:   Commons file name or "tmdb:<file>", or None to compose one from the backdrop
 # backdrop: (Commons video, second) for a frame grab, or a Commons still
-# logo:     Commons file name for a real title logo, or None to generate one
+# logo:     Commons file name or "tmdb:<file>" for a real title logo, None to
+#           generate one, or False for none
+#
+# "tmdb:<file>" is an image hosted by The Movie Database (image.tmdb.org): the
+# official posters and title logos of the Blender films, and the title
+# wordmarks of the public-domain classics. Commons has almost no clearlogos.
 # focus:    horizontal focus (0-1) when cropping a composed poster from the frame
 # backdrop_vfocus: vertical focus (0-1) when the backdrop is cropped from a portrait image
 
@@ -64,6 +71,7 @@ TITLES: dict[str, dict] = {
     "sprite_fright": {
         "title": "Sprite Fright",
         "poster": "Sprite Fright-movie poster.png",
+        "logo": "tmdb:eHUj6cIvrKH0bDIDnpOeYS1qCHY.png",
         # No video on Commons: crop the characters from above the poster title.
         "backdrop": "Sprite Fright-movie poster.png",
         "backdrop_vfocus": 0.33,
@@ -72,11 +80,13 @@ TITLES: dict[str, dict] = {
         "title": "Coffee Run",
         "poster": "Coffee Run-movie poster.png",
         "backdrop": ("Coffee Run - Blender Open Movie-full movie.webm", 138),
+        "logo": "tmdb:sx2vRPylsENMZtBPFsnKwziD3qm.png",
     },
     "spring": {
         "title": "Spring",
         "poster": "Spring2019PillarPosterBlender.jpg",
         "backdrop": ("Spring - Blender Open Movie.webm", 69),
+        "logo": "tmdb:wL7MtOeHhOWbD9IghGlELEXpCUO.png",
     },
     "hero": {
         "title": "Hero",
@@ -86,9 +96,8 @@ TITLES: dict[str, dict] = {
     },
     "glass_half": {
         "title": "Glass Half",
-        "poster": None,
+        "poster": "tmdb:hrAEYBMb6vitzXMvBC7RKj3ZyWt.jpg",
         "backdrop": ("Glass Half - Blender Open Movie-full movie.webm", 28),
-        "focus": 0.72,
     },
     "cosmos_laundromat": {
         "title": "Cosmos Laundromat",
@@ -97,48 +106,58 @@ TITLES: dict[str, dict] = {
             "Cosmos Laundromat - First Cycle - Official Blender Foundation release.webm",
             548,
         ),
+        "logo": "tmdb:kJL8smUGlQ29mPLcook393vYt4X.png",
     },
     "tears_of_steel": {
         "title": "Tears of Steel",
         "poster": "Tos-poster.png",
         "backdrop": ("Tears of Steel 1080p.webm", 258),
+        "logo": "tmdb:z189jjuLnQ77QyipJ0i33mGEjiS.png",
     },
     "sintel": {
         "title": "Sintel",
         "poster": "Sintel poster.jpg",
         "backdrop": ("Sintel movie 4K.webm", 133),
+        "logo": "tmdb:p3NwyW8Jf5AGmKk5B0K69MhiMWv.png",
     },
     "big_buck_bunny": {
         "title": "Big Buck Bunny",
         "poster": "Big buck bunny poster big.jpg",
         "backdrop": ("Big Buck Bunny 4K.webm", 476),
+        "logo": "tmdb:fW0heBZpksNXSNAeLl0wT2N7cD3.png",
     },
     "elephants_dream": {
         "title": "Elephants Dream",
         "poster": "Elephants Dream - Final Poster Source.png",
         "backdrop": "Elephants Dream s8 emocu.jpg",
+        "logo": "tmdb:nwQ5ad5XgURpzx6SO50fs63T0A7.png",
     },
     # Public-domain classics
     "night_of_the_living_dead": {
         "title": "Night of the Living Dead",
         "poster": "Night Of The Living Dead (1968) - Poster.jpg",
         "backdrop": ("Night of the Living Dead (1968).webm", 3164),
+        "logo": "tmdb:yF4kkREKLvfg50uBeWSvkebezzu.png",
     },
     "his_girl_friday": {
         "title": "His Girl Friday",
         "poster": "His Girl Friday (1940 poster).jpg",
         "backdrop": ("His Girl Friday (1940).webm", 4138),
+        "logo": "tmdb:12Yew4WWOXPOWTkVIA7QVrvI5xe.png",
     },
     "the_general": {
         "title": "The General",
         "poster": "The General (1926) - Movie Poster 2.png",
         "backdrop": ("The General (1926).webm", 3414),
+        "logo": "tmdb:3E1UqyUWi9t6EbmqRoOjZvApauu.png",
     },
     "nosferatu": {
         "title": "Nosferatu",
         "poster": None,
         "backdrop": "Nosferatu (1922) - Count Orlok Standing In A Wooden Doorway.png",
         "focus": 0.5,
+        # The original 1922 wordmark (also on Commons as "Nosferatu logo.png").
+        "logo": "tmdb:kTA3IdcJhxjCrshUFPTB0xo8feq.png",
     },
     # Caminandes episodes (stills only; the series gets a composed poster)
     "caminandes_1": {
@@ -161,13 +180,16 @@ TITLES: dict[str, dict] = {
     },
 }
 
-# Series artwork, composed from a title's backdrop.
+# Series artwork: the backdrop is a film frame or another title's backdrop, the
+# poster is real box art ("poster") or composed from the backdrop, and the logo
+# is generated (none of these collections has one of its own).
 SERIES: dict[str, dict] = {
     "series_caminandes": {
         "title": "Caminandes",
         # A clean frame: the episode cover thumbnails carry their own title text.
         "frame": ("Caminandes - Gran Dillama - Blender Foundation's new Open Movie.webm", 21),
-        "focus": 0.72,
+        # The Llama Drama poster, titled for the series.
+        "poster": "tmdb:66VPke0YSiyfe97aobbcZ55ts56.jpg",
     },
     "series_blender_open_movies": {
         "title": "Blender Open Movies",
@@ -279,11 +301,22 @@ def _commons_scaled(file_name: str, width: int) -> Image.Image:
         }
     )
     info = _get(f"https://commons.wikimedia.org/w/api.php?{query}")
-    import json
-
     page = next(iter(json.loads(info)["query"]["pages"].values()))
     url = page["imageinfo"][0].get("thumburl") or page["imageinfo"][0]["url"]
     return Image.open(io.BytesIO(_get(url))).convert("RGB")
+
+
+def _tmdb_image(file_name: str) -> Image.Image:
+    """An original-size image from The Movie Database's image CDN."""
+    data = _get(f"https://image.tmdb.org/t/p/original/{file_name}")
+    return Image.open(io.BytesIO(data)).convert("RGBA")
+
+
+def _source_image(source: str, min_width: int) -> Image.Image:
+    """A "tmdb:<file>" image, otherwise a Commons file."""
+    if source.startswith("tmdb:"):
+        return _tmdb_image(source.removeprefix("tmdb:"))
+    return _commons_image(source, min_width)
 
 
 def _cast_photo(source: str, cx: float, cy: float, side: float) -> Image.Image:
@@ -381,6 +414,17 @@ def _generate_logo(title: str) -> Image.Image:
     return logo.crop(logo.getbbox())
 
 
+def _save_logo(logo: Image.Image, path: Path) -> None:
+    """Trim to the visible pixels and cap at 900x360."""
+    logo = logo.convert("RGBA")
+    bbox = logo.getchannel("A").getbbox()
+    if bbox:
+        logo = logo.crop(bbox)
+    logo.thumbnail((900, 360), Image.LANCZOS)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    logo.save(path, optimize=True)
+
+
 def _save_jpeg(image: Image.Image, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     image.convert("RGB").save(path, "JPEG", quality=86, optimize=True, progressive=True)
@@ -391,8 +435,15 @@ def _save_jpeg(image: Image.Image, path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def build(force: bool = False) -> None:
+def build(force: bool = False, only: set[str] | None = None) -> None:
+    """Build missing art; `force` rebuilds it, limited to `only` keys when given."""
     backdrops: dict[str, Image.Image] = {}
+
+    def stale(key: str, path: Path) -> bool:
+        if only is not None and key not in only:
+            return not path.exists()
+        return force or not path.exists()
+
     for key, spec in TITLES.items():
         folder = OUT / key
         print(key)
@@ -405,27 +456,25 @@ def build(force: bool = False) -> None:
             frame.convert("RGB"), BACKDROP_SIZE, vfocus=spec.get("backdrop_vfocus", 0.5)
         )
         backdrops[key] = backdrop
-        if force or not (folder / "backdrop.jpg").exists():
+        if stale(key, folder / "backdrop.jpg"):
             _save_jpeg(backdrop, folder / "backdrop.jpg")
 
         if spec.get("poster") is not None or not key.startswith("caminandes_"):
-            if force or not (folder / "poster.jpg").exists():
+            if stale(key, folder / "poster.jpg"):
                 if spec.get("poster"):
-                    source_poster = _commons_image(spec["poster"], 960)
+                    source_poster = _source_image(spec["poster"], 960)
                     poster = _cover(source_poster.convert("RGB"), POSTER_SIZE)
                 else:
                     poster = _compose_poster(backdrop, spec["title"], spec.get("focus", 0.5))
                 _save_jpeg(poster, folder / "poster.jpg")
 
         logo_spec = spec.get("logo")
-        if logo_spec is not False and (force or not (folder / "logo.png").exists()):
+        if logo_spec is not False and stale(key, folder / "logo.png"):
             if logo_spec:
-                logo = _commons_image(logo_spec, 960)
-                logo = logo.crop(logo.getbbox())
+                logo = _source_image(logo_spec, 960)
             else:
                 logo = _generate_logo(spec["title"])
-            logo.thumbnail((900, 360), Image.LANCZOS)
-            logo.save(folder / "logo.png", optimize=True)
+            _save_logo(logo, folder / "logo.png")
 
     for key, spec in SERIES.items():
         folder = OUT / key
@@ -436,22 +485,27 @@ def build(force: bool = False) -> None:
             backdrop = _cover(frame.convert("RGB"), BACKDROP_SIZE)
         else:
             backdrop = backdrops[spec["from"]]
-        if force or not (folder / "backdrop.jpg").exists():
+        if stale(key, folder / "backdrop.jpg"):
             _save_jpeg(backdrop, folder / "backdrop.jpg")
-        if force or not (folder / "poster.jpg").exists():
-            _save_jpeg(_compose_poster(backdrop, spec["title"], spec["focus"]), folder / "poster.jpg")
-        if force or not (folder / "logo.png").exists():
-            logo = _generate_logo(spec["title"])
-            logo.thumbnail((900, 360), Image.LANCZOS)
-            logo.save(folder / "logo.png", optimize=True)
-
+        if stale(key, folder / "poster.jpg"):
+            if spec.get("poster"):
+                poster = _cover(_source_image(spec["poster"], 960).convert("RGB"), POSTER_SIZE)
+            else:
+                poster = _compose_poster(backdrop, spec["title"], spec["focus"])
+            _save_jpeg(poster, folder / "poster.jpg")
+        if stale(key, folder / "logo.png"):
+            _save_logo(_generate_logo(spec["title"]), folder / "logo.png")
 
     for slug, (source, cx, cy, side) in CAST.items():
         path = OUT / "cast" / f"{slug}.jpg"
-        if force or not path.exists():
+        if stale(f"cast/{slug}", path):
             print(f"cast/{slug}")
             _save_jpeg(_cast_photo(source, cx, cy, side), path)
 
 
 if __name__ == "__main__":
-    build(force="--force" in sys.argv)
+    _only = next((arg.split("=", 1)[1] for arg in sys.argv if arg.startswith("--only=")), None)
+    build(
+        force="--force" in sys.argv or _only is not None,
+        only=set(_only.split(",")) if _only else None,
+    )

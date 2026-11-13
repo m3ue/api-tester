@@ -7,9 +7,8 @@ services:
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
-      - key: BASE_URL
-        # Render sets RENDER_EXTERNAL_URL automatically — this is a fallback.
-        value: https://m3u-api-tester.onrender.com
+      # BASE_URL is left unset: the app falls back to RENDER_EXTERNAL_URL, which
+      # Render sets to this service's own URL. A BASE_URL here would override it.
       - key: SERVER_TIMEZONE
         value: UTC
     autoDeploy: true

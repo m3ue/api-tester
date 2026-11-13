@@ -10,7 +10,8 @@ GET /movie/{u}/{p}/{id}.{ext}  — VOD redirect
 GET /series/{u}/{p}/{id}.{ext} — Series episode redirect
 GET /assets/channel-icon/{id}.png - Generated live-channel logo (see app/icons.py)
 GET /assets/art/{key}/{file}   - Self-hosted posters, backdrops, logos (tools/build_art.py)
-GET /                — Health check / welcome
+GET /                - Welcome text
+GET /health          - Health check (Render, uptime monitors)
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from app.config import (
     SERVER_TIMEZONE,
     VALID_CREDENTIALS,
 )
-from app import progress
+from app import favorites, progress
 from app.data import (
     DEFAULT_VOD_SOURCE,
     EPISODE_SOURCES,
@@ -383,6 +384,39 @@ async def player_api(
             return JSONResponse({"error": "Invalid progress"}, status_code=422)
         return JSONResponse({"status": "ok"})
 
+    # ── favorites (m3u-editor extension, in memory like progress) ─────────
+    if act in ("get_favorites", "toggle_favorite", "sync_favorites"):
+        fields = await _body_fields(request)
+        viewer = viewer_id or fields.get("viewer_id")
+        if act == "toggle_favorite":
+            # Validated before the viewer, as m3u-editor does.
+            merged = {**request.query_params, **fields}
+            if merged.get("content_type") not in favorites.CONTENT_TYPES:
+                return JSONResponse(
+                    {"error": "content_type must be one of live, vod, series, aiostreams"},
+                    status_code=400,
+                )
+        if not progress.known_viewer(viewer):
+            return JSONResponse({"error": "Viewer not found"}, status_code=404)
+
+        if act == "get_favorites":
+            return JSONResponse(
+                favorites.get_favorites(
+                    viewer,
+                    content_type or fields.get("content_type"),
+                    request.query_params.get("imdb_id") or fields.get("imdb_id"),
+                )
+            )
+        if act == "toggle_favorite":
+            favorited, error = favorites.toggle_favorite(viewer, merged)
+            if error:
+                return JSONResponse({"error": error}, status_code=400)
+            return JSONResponse({"favorited": favorited})
+        items = fields.get("favorites", [])
+        if not isinstance(items, list):
+            return JSONResponse({"error": "favorites must be an array"}, status_code=400)
+        return JSONResponse(favorites.sync_favorites(viewer, items))
+
     # ── EPG batch (multiple channels at once) ─────────────────────────────
     # Like m3u-editor: one whole UTC day per call (`date`, default today);
     # `limit` is accepted but ignored.
@@ -474,7 +508,7 @@ def _cat_name(category_id: str, categories: list[dict]) -> str:
     for c in categories:
         if c["category_id"] == category_id:
             return c["category_name"]
-    return "Uncategorised"
+    return "Uncategorized"
 
 
 # ---------------------------------------------------------------------------
@@ -560,7 +594,7 @@ async def channel_icon(stream_id: str):
 
 
 # ---------------------------------------------------------------------------
-# Health check (Render uses GET /)
+# Health check (render.yaml healthCheckPath)
 # ---------------------------------------------------------------------------
 
 

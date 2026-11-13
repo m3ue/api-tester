@@ -15,7 +15,7 @@ Use it to:
 https://api-tester-fcn5.onrender.com
 ```
 
-> The free Render tier sleeps after 15 minutes of inactivity. The first request after sleep takes ~30-50s. Upgrade to a paid plan for always-on behaviour, or user [UptimeRobot](https://uptimerobot.com) to monitor the `/health` endpoint of the public URL (the default/free 5min interval will work fine to keep the service warm).
+> The free Render tier sleeps after 15 minutes of inactivity. The first request after sleep takes ~30-50s. Upgrade to a paid plan for always-on behavior, or use [UptimeRobot](https://uptimerobot.com) to monitor the `/health` endpoint of the public URL (the default/free 5min interval will work fine to keep the service warm).
 
 ---
 
@@ -26,7 +26,7 @@ https://api-tester-fcn5.onrender.com
 | `testuser` | `testpass` | **Apple / Google reviewer account** |
 | `demo`     | `demo`     | General QA / development testing    |
 
-These credentials are intentionally public — this API serves mock data only and contains no real content or user information.
+These credentials are intentionally public - this API serves mock data only and contains no real content or user information.
 
 ---
 
@@ -63,7 +63,11 @@ Movies and series are listed **newest first**, and `added` follows the same orde
 
 **Viewers and progress:** Two fixed viewers (Demo, Kids). Progress is kept in memory, and each viewer starts with a few seeded entries so Continue Watching is populated on a fresh install. Restarting the server resets it.
 
-**Artwork:** Posters (780x1170), backdrops (1920x1080), and title logos (`clearlogo`) are self-hosted under `/assets/art/`. See [Artwork](#artwork).
+**Favorites:** `get_favorites`, `toggle_favorite` and `sync_favorites` work like m3u-editor's, per viewer and in memory like progress. Each viewer starts with a few seeded favorites (channels, movies and a series) so the Favorites rows are populated on a fresh install.
+
+**Shared state:** Progress and favorites are shared by everyone using the same credentials and viewer, since this is a public test server.
+
+**Artwork:** Posters (780x1170, including season posters), backdrops (1920x1080), and transparent title logos (`clearlogo`) are self-hosted under `/assets/art/`. See [Artwork](#artwork).
 
 **Live stream note:** Live channels cycle across 5 distinct HLS test streams (Apple fMP4, Mux pts_shift, Mux x36xhzz, THEOplayer BBB, THEOplayer Elephants Dream) and use procedurally generated (not downloaded) channel logos - see [app/icons.py](app/icons.py).
 
@@ -75,11 +79,12 @@ Movies and series are listed **newest first**, and `added` follows the same orde
 
 The art under [app/static/art/](app/static/art/) is built once by [tools/build_art.py](tools/build_art.py) and committed. The server never hotlinks a third party: hotlinking Wikimedia Commons from the app failed intermittently, because Commons answers bot-like clients with `429 Your bot is making too many requests`, which left posters blank until a later reload.
 
-The script pulls official posters from Commons, takes backdrops and episode stills from the films themselves (Commons renders a still from any second of a hosted video), composes posters for titles without one, and generates title logos in Plus Jakarta Sans (OFL, [tools/fonts/](tools/fonts/)).
+The script pulls official posters from Commons, takes backdrops and episode stills from the films themselves (Commons renders a still from any second of a hosted video), and composes posters for titles without one. Real title logos (and the Glass Half and Caminandes posters, which Commons lacks) come from The Movie Database's image CDN, set as `"tmdb:<file>"` in the manifest. Titles with no real logo anywhere (Hero, Glass Half and the three series) get one generated in Plus Jakarta Sans (OFL, [tools/fonts/](tools/fonts/)).
 
 ```bash
 .venv/bin/python tools/build_art.py           # only builds what is missing
 .venv/bin/python tools/build_art.py --force   # rebuild everything
+.venv/bin/python tools/build_art.py --only=sintel,series_caminandes   # rebuild just these
 ```
 
 To add a title, add it to `FILMS` in [app/data.py](app/data.py) and to `TITLES` in the build script, then run it.
@@ -90,7 +95,8 @@ All films and artwork are released under Creative Commons Attribution licenses o
 
 - **Blender Foundation / Blender Studio** ([studio.blender.org](https://studio.blender.org)), CC BY 3.0 / 4.0: Elephants Dream, Big Buck Bunny, Sintel, Tears of Steel, Cosmos Laundromat, Glass Half, Hero, Spring, Coffee Run, Sprite Fright, Charge, and Caminandes (Pablo Vazquez and the Blender Foundation).
 - **Public domain** (United States): Nosferatu (1922), The General (1926), His Girl Friday (1940), Night of the Living Dead (1968).
-- Posters, stills and logos via [Wikimedia Commons](https://commons.wikimedia.org); composed posters and title logos are derived from those films.
+- Posters, stills and logos via [Wikimedia Commons](https://commons.wikimedia.org); composed posters and generated title logos are derived from those films.
+- Title logos (and the Glass Half and Caminandes posters) via [The Movie Database](https://www.themoviedb.org). The Blender logos are the films' own (CC BY); the classic-film logos are their public-domain title wordmarks. This project is not endorsed or certified by TMDB.
 - Cast photos: public-domain portraits and film stills of the classic-film actors from Wikimedia Commons. The Blender films credit their characters, cropped from the films and their posters, rather than photos of the voice actors.
 
 ## Supported Xtream API actions
@@ -111,9 +117,10 @@ All films and artwork are released under Creative Commons Attribution licenses o
 | `get_viewers`           | ✅ (fixed demo viewers) |
 | `get_actor_filmography` | ✅ (cast members of this library) |
 | `get_progress` / `get_series_progress` / `get_recently_watched` / `update_progress` | ✅ (in memory, seeded) |
+| `get_favorites` / `toggle_favorite` / `sync_favorites` | ✅ (in memory, seeded) |
 | `get_simple_data_table` | ✅ |
 | `m3u_plus`              | ✅ (redirects to `/get.php`) |
-| DVR / recording         | — (out of scope) |
+| DVR / recording         | - (out of scope) |
 
 **Stream URL patterns** (redirect to real media):
 ```
@@ -147,25 +154,25 @@ pytest tests/ -v
 
 ---
 
-## Deployment (Render — free tier)
+## Deployment (Render - free tier)
 
 ### One-time setup
 
 1. [Create a Render account](https://render.com) (free).
 2. Click **New → Web Service** and connect this GitHub repo.
-3. Render detects `render.yaml` automatically — just click **Deploy**.
+3. Render detects `render.yaml` automatically - just click **Deploy**.
 4. Once deployed, copy the **Deploy Hook URL** from  
    `Settings → Deploy Hook` in the Render dashboard.
 5. Add it as a GitHub repository secret named `RENDER_DEPLOY_HOOK_URL`:  
    `GitHub repo → Settings → Secrets and variables → Actions → New secret`.
 
-After that, every push to `main` runs tests and — if they pass — triggers a Render deploy automatically.
+After that, every push to `master` runs lint and tests and, if they pass, triggers a Render deploy. (With `autoDeploy: true` in `render.yaml`, Render also deploys on push by itself, without waiting for CI. Set it to `false` once the deploy hook secret is in place to make CI the only path.)
 
 ### Environment variables (optional overrides)
 
 | Variable         | Default                                        | Purpose                       |
 |------------------|------------------------------------------------|-------------------------------|
-| `BASE_URL`       | Auto-detected from `RENDER_EXTERNAL_URL`       | Public base URL of this server |
+| `BASE_URL`       | Auto-detected from `RENDER_EXTERNAL_URL`       | Public base URL of this server (overrides the auto-detected one, so leave it unset on Render) |
 | `SERVER_TIMEZONE`| `UTC`                                          | Timezone in server_info       |
 
 ---
@@ -178,6 +185,7 @@ app/
 ├── data.py     - mock live / VOD / series catalogue
 ├── epg.py      - dynamic EPG generator (looping per-channel schedules)
 ├── progress.py - demo viewers and in-memory watch progress
+├── favorites.py - in-memory viewer favorites
 ├── icons.py    - generated live-channel logos
 ├── main.py     - FastAPI app, all routes
 └── static/art/ - built posters, backdrops and logos
@@ -187,7 +195,7 @@ tests/
 └── test_api.py - full API surface coverage
 ```
 
-All content is **static / in-memory** — no database required.
+All content is **static / in-memory** - no database required.
 
 ---
 
@@ -195,19 +203,19 @@ All content is **static / in-memory** — no database required.
 
 Edit [app/data.py](app/data.py):
 
-- **Live channels** — add entries to `LIVE_STREAMS`. Set `direct_source` to any public HLS URL.
+- **Live channels** - add entries to `LIVE_STREAMS`. Set `direct_source` to any public HLS URL.
 - **Movies** - add an entry to `FILMS` (and a stream id to `_FILM_IDS`), then build its art (see [Artwork](#artwork)).
 - **Series** - add a `_series_payload(...)` to `_SERIES_DEFS`.
-- **EPG schedules** — extend `_EPG_SCHEDULES` in [app/epg.py](app/epg.py).
+- **EPG schedules** - extend `_EPG_SCHEDULES` in [app/epg.py](app/epg.py).
 
 ---
 
 ## Relation to the m3u family
 
 ```
-m3u-editor/        — Laravel backend (source of truth for the Xtream API spec)
-m3u-proxy/         — Python streaming proxy
-m3u-tv/            — Flutter TV app (this API's primary consumer)
-m3u-api-tester/    — This repo: mock API for testing m3u-tv
-m3u-editor-docs-v2/— Documentation site
+m3u-editor/        - Laravel backend (source of truth for the Xtream API spec)
+m3u-proxy/         - Python streaming proxy
+m3u-tv/            - Flutter TV app (this API's primary consumer)
+m3u-api-tester/    - This repo: mock API for testing m3u-tv
+m3u-editor-docs-v2/- Documentation site
 ```

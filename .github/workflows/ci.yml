@@ -2,40 +2,40 @@ name: CI / Deploy
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
-    branches: [main]
+    branches: [master]
 
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version-file: ".python-version"
           cache: "pip"
 
-      - name: Install ruff
-        run: pip install ruff
+      - name: Install ruff (pinned in requirements.txt)
+        run: pip install "$(grep '^ruff==' requirements.txt)"
 
       - name: Lint with ruff
-        run: ruff check --unsafe-fixes app/ tests/
+        run: ruff check app/ tests/ tools/
 
   test:
     name: Test
     needs: lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version-file: ".python-version"
           cache: "pip"
 
       - name: Install dependencies
@@ -48,16 +48,18 @@ jobs:
     name: Deploy to Render
     needs: test
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     steps:
       - name: Trigger Render deploy hook
         # Add your Render deploy hook URL as a repository secret named
-        # RENDER_DEPLOY_HOOK_URL (Settings → Secrets → Actions).
-        # Get the URL from: Render dashboard → your service → Settings → Deploy Hook.
+        # RENDER_DEPLOY_HOOK_URL (Settings -> Secrets -> Actions).
+        # Get the URL from: Render dashboard -> your service -> Settings -> Deploy Hook.
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
-          if [ -n "${{ secrets.RENDER_DEPLOY_HOOK_URL }}" ]; then
-            curl -s "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+          if [ -n "$RENDER_DEPLOY_HOOK_URL" ]; then
+            curl -fsS "$RENDER_DEPLOY_HOOK_URL" > /dev/null
             echo "Deploy triggered."
           else
-            echo "RENDER_DEPLOY_HOOK_URL secret not set — skipping deploy."
+            echo "RENDER_DEPLOY_HOOK_URL secret not set - skipping deploy."
           fi

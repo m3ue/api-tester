@@ -401,7 +401,7 @@ def test_every_referenced_art_file_exists():
     for series in SERIES:
         urls += [series["cover"], series["clearlogo"], *series["backdrop_path"]]
     for detail in SERIES_INFO.values():
-        urls += [season["cover"] for season in detail["seasons"]]
+        urls += [season[key] for season in detail["seasons"] for key in ("cover", "cover_big")]
         for episodes in detail["episodes"].values():
             urls += [episode["info"]["movie_image"] for episode in episodes]
     art_root = Path(__file__).resolve().parent.parent / "app" / "static" / "art"
@@ -415,6 +415,54 @@ def test_art_is_served_with_cache_headers():
     assert r.status_code == 200
     assert r.headers["content-type"] == "image/jpeg"
     assert "max-age" in r.headers["cache-control"]
+
+
+def _art_size(url: str) -> tuple[int, int]:
+    from PIL import Image
+
+    from app.config import BASE_URL
+
+    art_root = Path(__file__).resolve().parent.parent / "app" / "static" / "art"
+    with Image.open(art_root / url.removeprefix(f"{BASE_URL}/assets/art/")) as image:
+        return image.size
+
+
+def test_poster_fields_are_portrait_and_backdrops_landscape():
+    from app.data import SERIES, SERIES_INFO, VOD_INFO, VOD_STREAMS
+
+    posters = [v["stream_icon"] for v in VOD_STREAMS]
+    posters += [info["cover_big"] for info in VOD_INFO.values()]
+    posters += [series["cover"] for series in SERIES]
+    backdrops = [url for info in VOD_INFO.values() for url in info["backdrop_path"]]
+    backdrops += [url for series in SERIES for url in series["backdrop_path"]]
+    for detail in SERIES_INFO.values():
+        # Clients read the season poster from cover_big first, then cover.
+        posters += [season[key] for season in detail["seasons"] for key in ("cover", "cover_big")]
+    for url in posters:
+        width, height = _art_size(url)
+        assert height > width, url
+    for url in backdrops:
+        width, height = _art_size(url)
+        assert width > height, url
+
+
+def test_clearlogos_are_transparent_and_wide():
+    from PIL import Image
+
+    art_root = Path(__file__).resolve().parent.parent / "app" / "static" / "art"
+    for logo in art_root.glob("*/logo.png"):
+        with Image.open(logo) as image:
+            assert image.mode == "RGBA", logo
+            assert image.width > image.height, logo
+            assert image.getchannel("A").getextrema()[0] == 0, logo
+
+
+def test_published_tmdb_ids_match_their_titles():
+    from app.data import VOD_BY_ID
+
+    expected = {"Big Buck Bunny": 10378, "Elephants Dream": 9761, "Tears of Steel": 133701, "Sintel": 45745}
+    by_name = {vod["name"]: vod["tmdb_id"] for vod in VOD_BY_ID.values() if vod["tmdb_id"]}
+    assert by_name == expected
 
 
 def test_vod_info_has_clearlogo():
@@ -556,3 +604,64 @@ def test_actor_filmography_by_id_and_name():
 def test_actor_filmography_unknown_person():
     r = client.get(f"{BASE}&action=get_actor_filmography&person_id=1")
     assert r.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Favorites
+# ---------------------------------------------------------------------------
+
+KIDS_VIEWER = "01JDEMOVIEWER0000000000KIDS"
+
+
+def test_favorites_are_seeded_per_viewer():
+    data = client.get(f"{BASE}&action=get_favorites&viewer_id={DEMO_VIEWER}").json()
+    types = {favorite["content_type"] for favorite in data}
+    assert {"live", "vod", "series"} <= types
+    favorited = [favorite["favorited_at"] for favorite in data]
+    assert favorited == sorted(favorited, reverse=True)
+    live = client.get(
+        f"{BASE}&action=get_favorites&viewer_id={DEMO_VIEWER}&content_type=live"
+    ).json()
+    assert live and all(favorite["content_type"] == "live" for favorite in live)
+
+
+def test_toggle_favorite_round_trip():
+    body = {"viewer_id": KIDS_VIEWER, "content_type": "vod", "stream_id": "1004", "favorited": "true"}
+    r = client.post(f"{BASE}&action=toggle_favorite", json=body)
+    assert r.json() == {"favorited": True}
+    vods = client.get(f"{BASE}&action=get_favorites&viewer_id={KIDS_VIEWER}&content_type=vod").json()
+    sintel = next(favorite for favorite in vods if favorite["stream_id"] == 1004)
+    assert sintel["tmdb_id"] == "45745"
+
+    r = client.post(f"{BASE}&action=toggle_favorite", json={**body, "favorited": "false"})
+    assert r.json() == {"favorited": False}
+    vods = client.get(f"{BASE}&action=get_favorites&viewer_id={KIDS_VIEWER}&content_type=vod").json()
+    assert all(favorite["stream_id"] != 1004 for favorite in vods)
+
+
+def test_toggle_favorite_validation():
+    r = client.post(f"{BASE}&action=toggle_favorite", json={"viewer_id": DEMO_VIEWER, "content_type": "music"})
+    assert r.status_code == 400
+    r = client.post(f"{BASE}&action=toggle_favorite", json={"viewer_id": DEMO_VIEWER, "content_type": "vod"})
+    assert r.status_code == 400
+    r = client.post(f"{BASE}&action=toggle_favorite", json={"viewer_id": "nobody", "content_type": "vod", "stream_id": "1001"})
+    assert r.status_code == 404
+
+
+def test_sync_favorites_unions_and_never_removes():
+    before = client.get(f"{BASE}&action=get_favorites&viewer_id={DEMO_VIEWER}").json()
+    payload = {
+        "viewer_id": DEMO_VIEWER,
+        "favorites": [
+            {"content_type": "series", "stream_id": 2001},
+            {"content_type": "aiostreams", "aio_item_id": "tt0000001", "title": "Addon Title"},
+            {"content_type": "vod"},
+            "not-a-favorite",
+        ],
+    }
+    merged = client.post(f"{BASE}&action=sync_favorites", json=payload).json()
+    keys = {(favorite["content_type"], favorite["stream_id"] or favorite["aio_item_id"]) for favorite in merged}
+    assert {(f["content_type"], f["stream_id"] or f["aio_item_id"]) for f in before} <= keys
+    assert ("series", 2001) in keys
+    aio = next(favorite for favorite in merged if favorite["content_type"] == "aiostreams")
+    assert aio["title"] == "Addon Title"

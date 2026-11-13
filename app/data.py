@@ -432,8 +432,8 @@ _FILM_IDS: dict[str, str] = {
 # not go looking for extra metadata this server can't supply.
 _TMDB_IDS: dict[str, int] = {
     "big_buck_bunny": 10378,
-    "elephants_dream": 68051,
-    "tears_of_steel": 152022,
+    "elephants_dream": 9761,
+    "tears_of_steel": 133701,
     "sintel": 45745,
 }
 
@@ -597,7 +597,9 @@ def _season(num: int, name: str, overview: str, episodes: list[dict], art_key: s
         "cover": art(art_key, "poster.jpg"),
         "cover_tmdb": None,
         "season_number": num,
-        "cover_big": art(art_key, "backdrop.jpg"),
+        # Portrait like `cover`: clients (m3u-tv included) prefer cover_big for
+        # the season poster, and m3u-editor sends a poster here.
+        "cover_big": art(art_key, "poster.jpg"),
         "releaseDate": episodes[0]["info"]["release_date"],
         "duration": str(round(sum(e["info"]["duration_secs"] for e in episodes) / 60)),
     }
@@ -856,6 +858,8 @@ _SERIES_KEYS: dict[int, str] = {
     2002: "series_blender_studio_shorts",
     2004: "series_caminandes",
 }
+
+
 def _art_key(url: str) -> str:
     return url.split("/assets/art/")[1].split("/")[0]
 
