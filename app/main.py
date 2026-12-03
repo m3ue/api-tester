@@ -38,7 +38,7 @@ from app.config import (
     SERVER_TIMEZONE,
     VALID_CREDENTIALS,
 )
-from app import favorites, progress
+from app import favorites, parity, progress
 from app.data import (
     DEFAULT_VOD_SOURCE,
     EPISODE_SOURCES,
@@ -85,7 +85,9 @@ async def _cache_art(request: Request, call_next):
 def _check_auth(username: str | None, password: str | None) -> bool:
     if not username or not password:
         return False
-    return VALID_CREDENTIALS.get(username) == password
+    return VALID_CREDENTIALS.get(username) == password or parity.is_parity(
+        username, password
+    )
 
 
 def _unauth() -> JSONResponse:
@@ -186,6 +188,16 @@ async def player_api(
 
     now = datetime.now(timezone.utc)
     act = action or "panel"
+
+    # ── parity provider (backend testing; see app/parity.py) ───────────────
+    if parity.is_parity(username, password) and act not in (
+        "panel",
+        "get_user_info",
+        "get_account_info",
+        "get_server_info",
+        "",
+    ):
+        return _parity_response(act, password, category_id, series_id, vod_id)
 
     # ── panel / user info / server info ────────────────────────────────────
     if act in ("panel", "get_user_info", "get_account_info", "get_server_info", ""):
@@ -393,7 +405,9 @@ async def player_api(
             merged = {**request.query_params, **fields}
             if merged.get("content_type") not in favorites.CONTENT_TYPES:
                 return JSONResponse(
-                    {"error": "content_type must be one of live, vod, series, aiostreams"},
+                    {
+                        "error": "content_type must be one of live, vod, series, aiostreams"
+                    },
                     status_code=400,
                 )
         if not progress.known_viewer(viewer):
@@ -414,7 +428,9 @@ async def player_api(
             return JSONResponse({"favorited": favorited})
         items = fields.get("favorites", [])
         if not isinstance(items, list):
-            return JSONResponse({"error": "favorites must be an array"}, status_code=400)
+            return JSONResponse(
+                {"error": "favorites must be an array"}, status_code=400
+            )
         return JSONResponse(favorites.sync_favorites(viewer, items))
 
     # ── EPG batch (multiple channels at once) ─────────────────────────────
@@ -465,6 +481,39 @@ async def player_api(
 # ---------------------------------------------------------------------------
 
 
+def _parity_response(
+    act: str,
+    scenario: str,
+    category_id: str | None,
+    series_id: int | None,
+    vod_id: str | None,
+) -> Response:
+    data = parity.listings(scenario)
+    listing = {
+        "get_live_categories": "live_categories",
+        "get_vod_categories": "vod_categories",
+        "get_series_categories": "series_categories",
+    }.get(act)
+    if listing:
+        return JSONResponse(data[listing])
+    streams = {
+        "get_live_streams": "live_streams",
+        "get_vod_streams": "vod_streams",
+        "get_series": "series",
+    }.get(act)
+    if streams:
+        return JSONResponse(parity.filtered(data[streams], category_id))
+    if act == "get_vod_info":
+        status, body = parity.vod_info(scenario, vod_id or "")
+    elif act == "get_series_info":
+        status, body = parity.series_info(scenario, series_id or 0)
+    else:
+        return JSONResponse([])
+    if isinstance(body, str):
+        return PlainTextResponse(body, status_code=status)
+    return JSONResponse(body, status_code=status)
+
+
 @app.get("/get.php", response_class=PlainTextResponse)
 async def get_m3u(
     username: str | None = Query(default=None),
@@ -476,6 +525,11 @@ async def get_m3u(
         return PlainTextResponse("Unauthorized", status_code=401)
     if not _check_auth(username, password):
         return PlainTextResponse("Unauthorized", status_code=401)
+
+    if parity.is_parity(username, password):
+        return PlainTextResponse(
+            parity.m3u(password, BASE_URL), media_type="application/x-mpegurl"
+        )
 
     lines = ["#EXTM3U"]
 

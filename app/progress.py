@@ -163,7 +163,9 @@ def update_progress(ulid: str, fields: dict) -> bool:
     if content_type not in ("vod", "episode", "live") or not stream_id.isdigit():
         return False
     records = _STORE.setdefault(ulid, {})
-    if (content_type, stream_id) not in records and len(records) >= _MAX_ENTRIES_PER_VIEWER:
+    if (content_type, stream_id) not in records and len(
+        records
+    ) >= _MAX_ENTRIES_PER_VIEWER:
         oldest = min(records, key=lambda key: records[key]["updated_at"])
         del records[oldest]
 
@@ -173,7 +175,9 @@ def update_progress(ulid: str, fields: dict) -> bool:
         except (TypeError, ValueError):
             return 0
 
-    duration = as_int(fields.get("duration_seconds")) or _duration(content_type, stream_id)
+    duration = as_int(fields.get("duration_seconds")) or _duration(
+        content_type, stream_id
+    )
     records[(content_type, stream_id)] = {
         "content_type": content_type,
         "stream_id": stream_id,

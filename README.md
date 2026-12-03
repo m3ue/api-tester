@@ -99,6 +99,28 @@ All films and artwork are released under Creative Commons Attribution licenses o
 - Title logos (and the Glass Half and Caminandes posters) via [The Movie Database](https://www.themoviedb.org). The Blender logos are the films' own (CC BY); the classic-film logos are their public-domain title wordmarks. This project is not endorsed or certified by TMDB.
 - Cast photos: public-domain portraits and film stills of the classic-film actors from Wikimedia Commons. The Blender films credit their characters, cropped from the films and their posters, rather than photos of the voice actors.
 
+## Parity provider (backend testing)
+
+A second, much larger catalogue serves m3u-editor's backend tests: its Rust worker is checked
+against the PHP jobs it replaces by importing the same provider data into two database copies
+and comparing every row. Log in as `parity`, with the password naming the scenario:
+
+| Password  | What it serves |
+|-----------|----------------|
+| `base`    | 3,000 live channels in 40 categories, 2,400 movies, 480 series with generated seasons and episodes |
+| `changed` | The same catalogue a sync later: renamed, removed and new categories; removed, moved, renamed and new streams; series with a newer `last_modified` and different episode lists |
+| `faulty`  | The `base` listings, with some `get_series_info` and `get_vod_info` calls failing (HTTP 500) and `get_vod_info` for `100037` rate limited (HTTP 429) |
+
+Everything is derived from item indexes (no randomness, no clock), so every request returns the
+same bytes. The data carries the edge cases imports must survive: duplicate names in a group,
+unicode, empty and missing EPG ids, TMDB ids typed as strings or integers (and `""`, `"0"`),
+`"0"` episode titles, missing container extensions. `/get.php` serves the live channels as an
+`m3u_plus` playlist with `tvg-chno`, `catchup`, `tvg-shift`, `#EXTVLCOPT` and `#KODIPROP`
+lines. Stream URLs are not playable. The public accounts never see this catalogue; see
+[app/parity.py](app/parity.py).
+
+---
+
 ## Supported Xtream API actions
 
 | Action                  | Supported |
@@ -186,6 +208,7 @@ app/
 ├── epg.py      - dynamic EPG generator (looping per-channel schedules)
 ├── progress.py - demo viewers and in-memory watch progress
 ├── favorites.py - in-memory viewer favorites
+├── parity.py   - deterministic parity catalogue for backend tests
 ├── icons.py    - generated live-channel logos
 ├── main.py     - FastAPI app, all routes
 └── static/art/ - built posters, backdrops and logos

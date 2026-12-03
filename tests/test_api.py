@@ -401,7 +401,11 @@ def test_every_referenced_art_file_exists():
     for series in SERIES:
         urls += [series["cover"], series["clearlogo"], *series["backdrop_path"]]
     for detail in SERIES_INFO.values():
-        urls += [season[key] for season in detail["seasons"] for key in ("cover", "cover_big")]
+        urls += [
+            season[key]
+            for season in detail["seasons"]
+            for key in ("cover", "cover_big")
+        ]
         for episodes in detail["episodes"].values():
             urls += [episode["info"]["movie_image"] for episode in episodes]
     art_root = Path(__file__).resolve().parent.parent / "app" / "static" / "art"
@@ -437,7 +441,11 @@ def test_poster_fields_are_portrait_and_backdrops_landscape():
     backdrops += [url for series in SERIES for url in series["backdrop_path"]]
     for detail in SERIES_INFO.values():
         # Clients read the season poster from cover_big first, then cover.
-        posters += [season[key] for season in detail["seasons"] for key in ("cover", "cover_big")]
+        posters += [
+            season[key]
+            for season in detail["seasons"]
+            for key in ("cover", "cover_big")
+        ]
     for url in posters:
         width, height = _art_size(url)
         assert height > width, url
@@ -460,8 +468,15 @@ def test_clearlogos_are_transparent_and_wide():
 def test_published_tmdb_ids_match_their_titles():
     from app.data import VOD_BY_ID
 
-    expected = {"Big Buck Bunny": 10378, "Elephants Dream": 9761, "Tears of Steel": 133701, "Sintel": 45745}
-    by_name = {vod["name"]: vod["tmdb_id"] for vod in VOD_BY_ID.values() if vod["tmdb_id"]}
+    expected = {
+        "Big Buck Bunny": 10378,
+        "Elephants Dream": 9761,
+        "Tears of Steel": 133701,
+        "Sintel": 45745,
+    }
+    by_name = {
+        vod["name"]: vod["tmdb_id"] for vod in VOD_BY_ID.values() if vod["tmdb_id"]
+    }
     assert by_name == expected
 
 
@@ -558,7 +573,9 @@ def test_vod_info_cast_list_and_related():
     assert info["cast"].startswith("Cary Grant")
     related = info["related"]
     assert related and all(item["id"] != 1102 for item in related)
-    vod_ids = {int(v["stream_id"]) for v in client.get(f"{BASE}&action=get_vod_streams").json()}
+    vod_ids = {
+        int(v["stream_id"]) for v in client.get(f"{BASE}&action=get_vod_streams").json()
+    }
     assert all(item["id"] in vod_ids for item in related if item["type"] == "movie")
 
 
@@ -575,7 +592,9 @@ def test_film_related_leads_with_its_series():
 def test_series_info_cast_list_and_related():
     info = client.get(f"{BASE}&action=get_series_info&series_id=2004").json()["info"]
     assert [member["name"] for member in info["cast_list"]] == ["Koro", "Oti"]
-    assert all(item["id"] != 2004 for item in info["related"] if item["type"] == "series")
+    assert all(
+        item["id"] != 2004 for item in info["related"] if item["type"] == "series"
+    )
 
 
 def test_every_cast_photo_exists():
@@ -626,25 +645,45 @@ def test_favorites_are_seeded_per_viewer():
 
 
 def test_toggle_favorite_round_trip():
-    body = {"viewer_id": KIDS_VIEWER, "content_type": "vod", "stream_id": "1004", "favorited": "true"}
+    body = {
+        "viewer_id": KIDS_VIEWER,
+        "content_type": "vod",
+        "stream_id": "1004",
+        "favorited": "true",
+    }
     r = client.post(f"{BASE}&action=toggle_favorite", json=body)
     assert r.json() == {"favorited": True}
-    vods = client.get(f"{BASE}&action=get_favorites&viewer_id={KIDS_VIEWER}&content_type=vod").json()
+    vods = client.get(
+        f"{BASE}&action=get_favorites&viewer_id={KIDS_VIEWER}&content_type=vod"
+    ).json()
     sintel = next(favorite for favorite in vods if favorite["stream_id"] == 1004)
     assert sintel["tmdb_id"] == "45745"
 
-    r = client.post(f"{BASE}&action=toggle_favorite", json={**body, "favorited": "false"})
+    r = client.post(
+        f"{BASE}&action=toggle_favorite", json={**body, "favorited": "false"}
+    )
     assert r.json() == {"favorited": False}
-    vods = client.get(f"{BASE}&action=get_favorites&viewer_id={KIDS_VIEWER}&content_type=vod").json()
+    vods = client.get(
+        f"{BASE}&action=get_favorites&viewer_id={KIDS_VIEWER}&content_type=vod"
+    ).json()
     assert all(favorite["stream_id"] != 1004 for favorite in vods)
 
 
 def test_toggle_favorite_validation():
-    r = client.post(f"{BASE}&action=toggle_favorite", json={"viewer_id": DEMO_VIEWER, "content_type": "music"})
+    r = client.post(
+        f"{BASE}&action=toggle_favorite",
+        json={"viewer_id": DEMO_VIEWER, "content_type": "music"},
+    )
     assert r.status_code == 400
-    r = client.post(f"{BASE}&action=toggle_favorite", json={"viewer_id": DEMO_VIEWER, "content_type": "vod"})
+    r = client.post(
+        f"{BASE}&action=toggle_favorite",
+        json={"viewer_id": DEMO_VIEWER, "content_type": "vod"},
+    )
     assert r.status_code == 400
-    r = client.post(f"{BASE}&action=toggle_favorite", json={"viewer_id": "nobody", "content_type": "vod", "stream_id": "1001"})
+    r = client.post(
+        f"{BASE}&action=toggle_favorite",
+        json={"viewer_id": "nobody", "content_type": "vod", "stream_id": "1001"},
+    )
     assert r.status_code == 404
 
 
@@ -654,14 +693,25 @@ def test_sync_favorites_unions_and_never_removes():
         "viewer_id": DEMO_VIEWER,
         "favorites": [
             {"content_type": "series", "stream_id": 2001},
-            {"content_type": "aiostreams", "aio_item_id": "tt0000001", "title": "Addon Title"},
+            {
+                "content_type": "aiostreams",
+                "aio_item_id": "tt0000001",
+                "title": "Addon Title",
+            },
             {"content_type": "vod"},
             "not-a-favorite",
         ],
     }
     merged = client.post(f"{BASE}&action=sync_favorites", json=payload).json()
-    keys = {(favorite["content_type"], favorite["stream_id"] or favorite["aio_item_id"]) for favorite in merged}
-    assert {(f["content_type"], f["stream_id"] or f["aio_item_id"]) for f in before} <= keys
+    keys = {
+        (favorite["content_type"], favorite["stream_id"] or favorite["aio_item_id"])
+        for favorite in merged
+    }
+    assert {
+        (f["content_type"], f["stream_id"] or f["aio_item_id"]) for f in before
+    } <= keys
     assert ("series", 2001) in keys
-    aio = next(favorite for favorite in merged if favorite["content_type"] == "aiostreams")
+    aio = next(
+        favorite for favorite in merged if favorite["content_type"] == "aiostreams"
+    )
     assert aio["title"] == "Addon Title"

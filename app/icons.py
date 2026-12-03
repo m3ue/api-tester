@@ -115,7 +115,9 @@ def generate_channel_icon(name: str, category_id: str) -> bytes:
     draw.rectangle([1, 1, _WIDTH - 2, _HEIGHT - 2], outline=_WHITE, width=1)
     _draw_glyph(draw, _WIDTH - 46, 46, 20, style["glyph"], _WHITE)
 
-    draw.text((30, 46), _initials(name), font=ImageFont.load_default(size=92), fill=_WHITE)
+    draw.text(
+        (30, 46), _initials(name), font=ImageFont.load_default(size=92), fill=_WHITE
+    )
     draw.text((32, 158), name, font=ImageFont.load_default(size=24), fill=_WHITE)
 
     buf = io.BytesIO()

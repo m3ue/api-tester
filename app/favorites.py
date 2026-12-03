@@ -63,8 +63,13 @@ def _exists(content_type: str, stream_id: int) -> bool:
     return stream_id in SERIES_BY_ID
 
 
-def _favorite(content_type: str, stream_id: int | None, aio_item_id: str | None,
-              favorited_at: datetime, extra: dict | None = None) -> dict:
+def _favorite(
+    content_type: str,
+    stream_id: int | None,
+    aio_item_id: str | None,
+    favorited_at: datetime,
+    extra: dict | None = None,
+) -> dict:
     is_aio = content_type == "aiostreams"
     extra = extra or {}
     favorite = {
@@ -72,7 +77,9 @@ def _favorite(content_type: str, stream_id: int | None, aio_item_id: str | None,
         "stream_id": None if is_aio else stream_id,
         "aio_item_id": aio_item_id if is_aio else None,
         "imdb_id": extra.get("imdb_id") if is_aio else None,
-        "tmdb_id": extra.get("tmdb_id") if is_aio else _tmdb_id(content_type, stream_id),
+        "tmdb_id": extra.get("tmdb_id")
+        if is_aio
+        else _tmdb_id(content_type, stream_id),
         "favorited_at": _timestamp(favorited_at),
     }
     for field in _AIO_FIELDS:
@@ -132,7 +139,9 @@ def _store(ulid: str, key: tuple[str, str], fields: dict) -> None:
     )
 
 
-def get_favorites(ulid: str, content_type: str | None = None, imdb_id: str | None = None) -> list[dict]:
+def get_favorites(
+    ulid: str, content_type: str | None = None, imdb_id: str | None = None
+) -> list[dict]:
     favorites = list(_STORE.get(ulid, {}).values())
     if content_type in CONTENT_TYPES:
         favorites = [f for f in favorites if f["content_type"] == content_type]
@@ -148,7 +157,13 @@ def toggle_favorite(ulid: str, fields: dict) -> tuple[bool, str | None]:
     key = _key(fields)
     if key is None:
         return False, "stream_id or aio_item_id is required"
-    favorited = str(fields.get("favorited", "true")).lower() not in ("0", "false", "no", "off", "")
+    favorited = str(fields.get("favorited", "true")).lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+        "",
+    )
     if favorited:
         _store(ulid, key, fields)
     else:

@@ -117,7 +117,9 @@ SERIES_CATEGORIES: list[dict] = [
 # ---------------------------------------------------------------------------
 
 
-def _live(num: int, stream_id: str, name: str, epg_id: str, category: str, source: int) -> dict:
+def _live(
+    num: int, stream_id: str, name: str, epg_id: str, category: str, source: int
+) -> dict:
     return {
         "num": num,
         "name": name,
@@ -172,7 +174,9 @@ FILMS: dict[str, dict] = {
         "cast": "",
         "plot": "In a dystopian, energy-starved world, a desperate old man breaks into a heavily guarded facility to steal a battery, and runs straight into the robot that guards it.",
         "trailer": "",
-        "source": _archive("charge-blender-open-movie-1608p", "Charge - Blender Open Movie 1608p.mp4"),
+        "source": _archive(
+            "charge-blender-open-movie-1608p", "Charge - Blender Open Movie 1608p.mp4"
+        ),
         "ext": "mp4",
         "country": "Netherlands",
     },
@@ -355,7 +359,9 @@ FILMS: dict[str, dict] = {
         "cast": "Duane Jones, Judith O'Dea, Karl Hardman, Marilyn Eastman, Keith Wayne",
         "plot": "A group of strangers barricade themselves in a remote Pennsylvania farmhouse as the recently dead rise and lay siege to it.",
         "trailer": "",
-        "source": _archive("Night.Of.The.Living.Dead_1080p", "NightOfTheLivingDead_1080p.mp4"),
+        "source": _archive(
+            "Night.Of.The.Living.Dead_1080p", "NightOfTheLivingDead_1080p.mp4"
+        ),
         "ext": "mp4",
         "country": "United States",
     },
@@ -439,14 +445,18 @@ _TMDB_IDS: dict[str, int] = {
 
 
 def _newest_first(keys) -> list[str]:
-    return sorted(keys, key=lambda k: (FILMS[k]["released"], FILMS[k]["name"]), reverse=True)
+    return sorted(
+        keys, key=lambda k: (FILMS[k]["released"], FILMS[k]["name"]), reverse=True
+    )
 
 
 # "added" counts down a day per title from a fixed anchor, newest title first,
 # so sorting by Recently Added matches release order.
 _ADDED_ANCHOR = int(datetime(2026, 10, 1, tzinfo=timezone.utc).timestamp())
 _ORDER = _newest_first(FILMS)
-_ADDED: dict[str, str] = {key: str(_ADDED_ANCHOR - i * 86400) for i, key in enumerate(_ORDER)}
+_ADDED: dict[str, str] = {
+    key: str(_ADDED_ANCHOR - i * 86400) for i, key in enumerate(_ORDER)
+}
 
 
 def _year(key: str) -> str:
@@ -512,7 +522,9 @@ def _vod_info(key: str) -> dict:
     }
 
 
-VOD_STREAMS: list[dict] = [_vod_entry(num, key) for num, key in enumerate(_ORDER, start=1)]
+VOD_STREAMS: list[dict] = [
+    _vod_entry(num, key) for num, key in enumerate(_ORDER, start=1)
+]
 VOD_BY_ID: dict[str, dict] = {v["stream_id"]: v for v in VOD_STREAMS}
 VOD_INFO: dict[str, dict] = {_FILM_IDS[key]: _vod_info(key) for key in FILMS}
 VOD_KEY_BY_ID: dict[str, str] = {stream_id: key for key, stream_id in _FILM_IDS.items()}
@@ -554,8 +566,19 @@ _CAMINANDES: dict[str, dict] = {
 }
 
 
-def _episode(ep_id: int, ep_num: int, season: int, art_key: str, title: str, plot: str,
-             released: str, seconds: int, source: str, ext: str, rating: str) -> dict:
+def _episode(
+    ep_id: int,
+    ep_num: int,
+    season: int,
+    art_key: str,
+    title: str,
+    plot: str,
+    released: str,
+    seconds: int,
+    source: str,
+    ext: str,
+    rating: str,
+) -> dict:
     return {
         "id": str(ep_id),
         "episode_num": ep_num,
@@ -583,12 +606,23 @@ def _episode(ep_id: int, ep_num: int, season: int, art_key: str, title: str, plo
 def _film_episode(ep_id: int, ep_num: int, season: int, key: str) -> dict:
     film = FILMS[key]
     return _episode(
-        ep_id, ep_num, season, key, film["name"], film["plot"], film["released"],
-        film["seconds"], film["source"], film["ext"], film["rating"],
+        ep_id,
+        ep_num,
+        season,
+        key,
+        film["name"],
+        film["plot"],
+        film["released"],
+        film["seconds"],
+        film["source"],
+        film["ext"],
+        film["rating"],
     )
 
 
-def _season(num: int, name: str, overview: str, episodes: list[dict], art_key: str) -> dict:
+def _season(
+    num: int, name: str, overview: str, episodes: list[dict], art_key: str
+) -> dict:
     return {
         "name": name,
         "episode_count": len(episodes),
@@ -606,14 +640,23 @@ def _season(num: int, name: str, overview: str, episodes: list[dict], art_key: s
 
 
 def _series_payload(
-    series_id: int, key: str, name: str, plot: str, genre: str, category: str,
-    rating: str, director: str, seasons: list[tuple[str, str, list[dict]]],
+    series_id: int,
+    key: str,
+    name: str,
+    plot: str,
+    genre: str,
+    category: str,
+    rating: str,
+    director: str,
+    seasons: list[tuple[str, str, list[dict]]],
     trailer: str = "",
 ) -> tuple[dict, dict]:
     all_eps = [ep for _, _, eps in seasons for ep in eps]
     first = min(ep["info"]["release_date"] for ep in all_eps)
     last = max(ep["info"]["release_date"] for ep in all_eps)
-    runtime = round(sum(ep["info"]["duration_secs"] for ep in all_eps) / len(all_eps) / 60)
+    runtime = round(
+        sum(ep["info"]["duration_secs"] for ep in all_eps) / len(all_eps) / 60
+    )
     meta = {
         "name": name,
         "series_id": series_id,
@@ -623,7 +666,9 @@ def _series_payload(
         "director": director,
         "genre": genre,
         "releaseDate": first,
-        "last_modified": str(int(datetime.fromisoformat(last).replace(tzinfo=timezone.utc).timestamp())),
+        "last_modified": str(
+            int(datetime.fromisoformat(last).replace(tzinfo=timezone.utc).timestamp())
+        ),
         "rating": rating,
         "rating_5based": round(float(rating) / 2, 2),
         "backdrop_path": [art(key, "backdrop.jpg")],
@@ -685,8 +730,17 @@ _SERIES_DEFS = [
                 "Koro's first three misadventures.",
                 [
                     _episode(
-                        6000 + n, n, 1, key, ep["title"], ep["plot"], ep["released"],
-                        ep["seconds"], ep["source"], "mp4", "7.2",
+                        6000 + n,
+                        n,
+                        1,
+                        key,
+                        ep["title"],
+                        ep["plot"],
+                        ep["released"],
+                        ep["seconds"],
+                        ep["source"],
+                        "mp4",
+                        "7.2",
                     )
                     for n, (key, ep) in enumerate(_CAMINANDES.items(), start=1)
                 ],
@@ -843,7 +897,9 @@ def _cast_list(key: str) -> list[dict]:
             "id": person_id,
             "name": PEOPLE[person_id]["name"],
             "character": character,
-            "photo": art("cast", f"{PEOPLE[person_id]['photo']}.jpg") if PEOPLE[person_id]["photo"] else None,
+            "photo": art("cast", f"{PEOPLE[person_id]['photo']}.jpg")
+            if PEOPLE[person_id]["photo"]
+            else None,
         }
         for person_id, character in CREDITS.get(key, [])
     ]
@@ -878,12 +934,22 @@ _SERIES_FILMS: dict[int, set[str]] = {
 
 def _related_movie(key: str) -> dict:
     vod = VOD_BY_ID[_FILM_IDS[key]]
-    return {"type": "movie", "id": int(vod["stream_id"]), "name": vod["name"], "cover": vod["stream_icon"]}
+    return {
+        "type": "movie",
+        "id": int(vod["stream_id"]),
+        "name": vod["name"],
+        "cover": vod["stream_icon"],
+    }
 
 
 def _related_series(series_id: int) -> dict:
     series = SERIES_BY_ID[series_id]
-    return {"type": "series", "id": series_id, "name": series["name"], "cover": series["cover"]}
+    return {
+        "type": "series",
+        "id": series_id,
+        "name": series["name"],
+        "cover": series["cover"],
+    }
 
 
 def _film_related(key: str, limit: int = 10) -> list[dict]:
@@ -891,14 +957,20 @@ def _film_related(key: str, limit: int = 10) -> list[dict]:
     film = FILMS[key]
     categories = set(film["categories"])
     year = release_year(film["released"])
-    others = [other for other in FILMS if other != key and categories & set(FILMS[other]["categories"])]
+    others = [
+        other
+        for other in FILMS
+        if other != key and categories & set(FILMS[other]["categories"])
+    ]
     others.sort(
         key=lambda other: (
             -len(categories & set(FILMS[other]["categories"])),
             abs(release_year(FILMS[other]["released"]) - year),
         )
     )
-    series = [_related_series(sid) for sid, films in _SERIES_FILMS.items() if key in films]
+    series = [
+        _related_series(sid) for sid, films in _SERIES_FILMS.items() if key in films
+    ]
     return (series + [_related_movie(other) for other in others])[:limit]
 
 
@@ -909,7 +981,11 @@ def _series_related(series_id: int, limit: int = 10) -> list[dict]:
         for key in _ORDER
         if key not in _SERIES_FILMS[series_id] and 11 in FILMS[key]["categories"]
     ]
-    series = [_related_series(sid) for sid in (s["series_id"] for s in SERIES) if sid != series_id]
+    series = [
+        _related_series(sid)
+        for sid in (s["series_id"] for s in SERIES)
+        if sid != series_id
+    ]
     return (series + [_related_movie(key) for key in genre_films])[:limit]
 
 
@@ -917,7 +993,9 @@ for _key, _stream_id in _FILM_IDS.items():
     VOD_INFO[_stream_id]["cast_list"] = _cast_list(_key)
     VOD_INFO[_stream_id]["related"] = _film_related(_key)
     if CREDITS.get(_key):
-        VOD_INFO[_stream_id]["cast"] = VOD_INFO[_stream_id]["actors"] = _cast_string(_key)
+        VOD_INFO[_stream_id]["cast"] = VOD_INFO[_stream_id]["actors"] = _cast_string(
+            _key
+        )
 
 # Collection series credit the casts of the films they include.
 for _series_id, _films in _SERIES_FILMS.items():
@@ -932,7 +1010,9 @@ for _series_id, _films in _SERIES_FILMS.items():
             if not (pid in _seen or _seen.add(pid))
         ]
         # Pictured members lead the row.
-        CREDITS[_key] = sorted(_collected, key=lambda credit: PEOPLE[credit[0]]["photo"] is None)
+        CREDITS[_key] = sorted(
+            _collected, key=lambda credit: PEOPLE[credit[0]]["photo"] is None
+        )
 
 for _series in SERIES:
     _key = _SERIES_KEYS[_series["series_id"]]
@@ -945,7 +1025,11 @@ def actor_filmography(person_id: int | None, name: str | None) -> dict | None:
     """m3u-editor's get_actor_filmography shape, limited to this library."""
     if person_id not in PEOPLE and name:
         person_id = next(
-            (pid for pid, person in PEOPLE.items() if person["name"].lower() == name.strip().lower()),
+            (
+                pid
+                for pid, person in PEOPLE.items()
+                if person["name"].lower() == name.strip().lower()
+            ),
             None,
         )
     person = PEOPLE.get(person_id)
