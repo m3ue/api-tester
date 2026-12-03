@@ -12,6 +12,8 @@ GET /assets/channel-icon/{id}.png - Generated live-channel logo (see app/icons.p
 GET /assets/art/{key}/{file}   - Self-hosted posters, backdrops, logos (tools/build_art.py)
 GET /                - Welcome text
 GET /health          - Health check (Render, uptime monitors)
+GET /System/Info/Public, /Library/VirtualFolders, /Users, /Items, /Users/{u}/Items/{id},
+    /Shows/{id}/Seasons, /Shows/{id}/Episodes - Parity Emby/Jellyfin server (app/media_server.py)
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ from app.config import (
     SERVER_TIMEZONE,
     VALID_CREDENTIALS,
 )
-from app import favorites, parity, progress
+from app import favorites, media_server, parity, progress
 from app.data import (
     DEFAULT_VOD_SOURCE,
     EPISODE_SOURCES,
@@ -657,6 +659,70 @@ async def channel_icon(stream_id: str):
         media_type="image/png",
         headers={"Cache-Control": "public, max-age=604800, immutable"},
     )
+
+
+# ---------------------------------------------------------------------------
+# Parity media server (Emby/Jellyfin API, see app/media_server.py)
+# ---------------------------------------------------------------------------
+
+
+def _media_server_scenario(request: Request) -> str | None:
+    return media_server.scenario(dict(request.headers), dict(request.query_params))
+
+
+def _media_server_unauthorized() -> JSONResponse:
+    return JSONResponse({"error": "unauthorized"}, status_code=401)
+
+
+@app.get("/System/Info/Public")
+async def media_server_info():
+    return {"ServerName": "Parity Media Server", "Version": "4.9.0.0", "Id": "parity"}
+
+
+@app.get("/Library/VirtualFolders")
+async def media_server_libraries(request: Request):
+    return media_server.LIBRARIES if _media_server_scenario(request) else _media_server_unauthorized()
+
+
+@app.get("/Users")
+async def media_server_users(request: Request):
+    if not _media_server_scenario(request):
+        return _media_server_unauthorized()
+    return [
+        {"Id": "user-viewer", "Name": "viewer", "Policy": {"IsAdministrator": False}},
+        {"Id": "user-admin", "Name": "admin", "Policy": {"IsAdministrator": True}},
+    ]
+
+
+@app.get("/Items")
+async def media_server_items(request: Request):
+    if not (scenario := _media_server_scenario(request)):
+        return _media_server_unauthorized()
+    return media_server.items(scenario, dict(request.query_params))
+
+
+@app.get("/Users/{user_id}/Items/{item_id}")
+async def media_server_item(request: Request, user_id: str, item_id: str):
+    if not _media_server_scenario(request):
+        return _media_server_unauthorized()
+    details = media_server.series_details(item_id)
+    return details if details is not None else JSONResponse({"error": "not found"}, status_code=404)
+
+
+@app.get("/Shows/{series_id}/Seasons")
+async def media_server_seasons(request: Request, series_id: str):
+    if not (scenario := _media_server_scenario(request)):
+        return _media_server_unauthorized()
+    status, body = media_server.seasons(scenario, series_id)
+    return JSONResponse(body, status_code=status)
+
+
+@app.get("/Shows/{series_id}/Episodes")
+async def media_server_episodes(request: Request, series_id: str, SeasonId: str | None = None):
+    if not (scenario := _media_server_scenario(request)):
+        return _media_server_unauthorized()
+    status, body = media_server.episodes(scenario, series_id, SeasonId)
+    return JSONResponse(body, status_code=status)
 
 
 # ---------------------------------------------------------------------------
