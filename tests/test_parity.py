@@ -113,3 +113,23 @@ def test_public_accounts_are_unchanged():
     assert all(
         "parity.test" not in (stream.get("stream_icon") or "") for stream in streams
     )
+
+
+def test_stream_checks_answer_by_index():
+    def live(stream_id: str, method: str = "head", **params):
+        return getattr(client, method)(f"/live/parity/base/{stream_id}", params=params)
+
+    assert live("2.ts").status_code == 200
+    assert live("2.ts", method="get").content == parity.TS_PACKETS
+    assert live("6.ts").status_code == 404
+    assert live("8.ts").status_code == 500
+    assert live("31.ts").headers["location"] == "?hop=1"
+    assert live("31.ts", hop=1).status_code == 200
+    assert live("59.ts", hop=9).headers["location"] == "?hop=10"
+    assert parity.stream_check("53.ts", 0) == (200, None, parity.SLOW_SECONDS)
+    assert live("abc").status_code == 404
+
+
+def test_public_live_streams_still_redirect_to_hls():
+    response = client.get("/live/demo/demo/1.ts")
+    assert response.status_code in (302, 401)

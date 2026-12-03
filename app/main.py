@@ -16,6 +16,7 @@ GET /health          - Health check (Render, uptime monitors)
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import time
@@ -589,14 +590,25 @@ async def tv_notification_read(username: str, password: str, notification_id: st
 # ---------------------------------------------------------------------------
 
 
-@app.get("/live/{username}/{password}/{stream_id}")
-async def live_stream(username: str, password: str, stream_id: str):
+@app.api_route("/live/{username}/{password}/{stream_id}", methods=["GET", "HEAD"])
+async def live_stream(username: str, password: str, stream_id: str, hop: int = 0):
     """
     Strips the file extension from stream_id and redirects to the HLS source.
     Some IPTV clients append .ts or .m3u8 to the stream ID.
     """
     if not _check_auth(username, password):
         return _unauth()
+
+    # Parity provider: deterministic answers for channel checks (see parity.stream_check)
+    if parity.is_parity(username, password):
+        status, location, delay = parity.stream_check(stream_id, hop)
+        if delay:
+            await asyncio.sleep(delay)
+        if location is not None:
+            return RedirectResponse(url=location, status_code=status)
+        if status != 200:
+            return Response(status_code=status)
+        return Response(content=parity.TS_PACKETS, media_type="video/mp2t")
 
     # Strip extension
     base_id = stream_id.split(".")[0]

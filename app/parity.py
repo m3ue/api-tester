@@ -444,6 +444,42 @@ def series_info(scenario: str, series_id: int) -> tuple[int, object]:
 
 
 # ---------------------------------------------------------------------------
+# Stream checks
+# ---------------------------------------------------------------------------
+
+# Bytes a live stream answers with: MPEG-TS null packets (sync byte, PID 0x1FFF)
+TS_PACKETS = (b"\x47\x1f\xff\x10" + b"\xff" * 184) * 8
+
+# How long a slow stream takes to answer, longer than the scrubber's 1-second test timeout
+SLOW_SECONDS = 2.5
+
+
+def stream_check(stream_id: str, hop: int) -> tuple[int, str | None, float]:
+    """How a parity stream URL answers a channel check: (status, redirect target, delay).
+
+    Live streams (``/live/parity/<scenario>/<id>.<ext>``) answer by their index, so checkers
+    see every outcome: playing, dead (404, 500), redirected once, stuck in a redirect loop
+    (more hops than an HTTP client follows) and too slow for a short timeout. Ids that
+    aren't numbers are dead.
+    """
+    try:
+        i = int(stream_id.split(".")[0])
+    except ValueError:
+        return 404, None, 0.0
+    if i % 6 == 0:
+        return 404, None, 0.0
+    if i % 8 == 0:
+        return 500, None, 0.0
+    if i % 59 == 0:
+        return 302, f"?hop={hop + 1}", 0.0  # never ends
+    if i % 15 == 1 and hop == 0:
+        return 302, "?hop=1", 0.0
+    if i % 53 == 0:
+        return 200, None, SLOW_SECONDS
+    return 200, None, 0.0
+
+
+# ---------------------------------------------------------------------------
 # Listings and M3U
 # ---------------------------------------------------------------------------
 
