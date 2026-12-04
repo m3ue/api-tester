@@ -11,6 +11,8 @@ into two database copies and comparing every row. This module is that provider: 
   episode lists.
 - ``faulty``: the base listings, with some ``get_vod_info`` / ``get_series_info`` calls
   failing (HTTP 500) and one ``get_vod_info`` rate limited (HTTP 429).
+- ``limited``: the base catalogue, with ``get_series_info`` for one series rate limited
+  (HTTP 429), so a batch of series calls must stop there.
 
 Everything is derived from item indexes (no randomness, no clock), so every request returns
 the same bytes. The data carries the edge cases imports must survive: duplicate names,
@@ -24,7 +26,10 @@ import zlib
 from functools import lru_cache
 
 USERNAME = "parity"
-SCENARIOS = ("base", "changed", "faulty")
+SCENARIOS = ("base", "changed", "faulty", "limited")
+
+# The series whose get_series_info the "limited" scenario answers with HTTP 429
+RATE_LIMITED_SERIES = 300024
 
 LIVE_CATEGORY_COUNT = 40
 LIVE_STREAM_COUNT = 3000
@@ -372,6 +377,8 @@ def series_info(scenario: str, series_id: int) -> tuple[int, object]:
     h = _h(sid)
     if scenario == "faulty" and h % 11 == 0:
         return 500, "oops"
+    if scenario == "limited" and series_id == RATE_LIMITED_SERIES:
+        return 429, {"error": "rate limited"}
     changed = scenario == "changed"
     info = {
         "name": f"Show {index}",
