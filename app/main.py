@@ -42,7 +42,7 @@ from app.config import (
     SERVER_TIMEZONE,
     VALID_CREDENTIALS,
 )
-from app import favorites, media_server, parity, progress, tmdb
+from app import cache_source, favorites, media_server, parity, plex, progress, tmdb, webdav
 from app.data import (
     DEFAULT_VOD_SOURCE,
     EPISODE_SOURCES,
@@ -724,6 +724,78 @@ async def media_server_episodes(request: Request, series_id: str, SeasonId: str 
         return _media_server_unauthorized()
     status, body = media_server.episodes(scenario, series_id, SeasonId)
     return JSONResponse(body, status_code=status)
+
+
+# ---------------------------------------------------------------------------
+# Parity Plex server (Plex API, see app/plex.py)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/library/{path:path}")
+async def parity_plex(request: Request, path: str):
+    scenario = plex.scenario(dict(request.headers), dict(request.query_params))
+    if scenario is None:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    status, body = plex.respond(scenario, f"/library/{path}")
+    return JSONResponse(body, status_code=status)
+
+
+# ---------------------------------------------------------------------------
+# Parity WebDAV server (see app/webdav.py)
+# ---------------------------------------------------------------------------
+
+
+def _webdav_scenario(request: Request) -> str | None:
+    authorization = request.headers.get("authorization", "")
+    if not authorization.startswith("Basic "):
+        return None
+    try:
+        username, _, password = base64.b64decode(authorization[6:]).decode().partition(":")
+    except ValueError:
+        return None
+    return password if webdav.is_authorized(username, password) else None
+
+
+def _webdav_unauthorized() -> Response:
+    return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="parity"'})
+
+
+@app.get("/parity/cache/{kind}/{name}")
+async def parity_cache_source(kind: str, name: str, request: Request):
+    """A cached content download's source (see app/cache_source.py)."""
+    return cache_source.respond(kind, name, request)
+
+
+@app.get("/parity/webdav-tree/{scenario}")
+async def parity_webdav_tree(scenario: str):
+    """The WebDAV tree's files, for the local media parity library to write to disk."""
+    if scenario not in webdav.SCENARIOS:
+        return JSONResponse({"error": "unknown scenario"}, status_code=404)
+    return webdav.files(scenario)
+
+
+@app.api_route("/", methods=["PROPFIND"])
+async def parity_webdav_root(request: Request):
+    if not (scenario := _webdav_scenario(request)):
+        return _webdav_unauthorized()
+    return Response(webdav.propfind(scenario, ""), status_code=207, media_type="application/xml; charset=utf-8")
+
+
+for _folder in webdav.TOP_FOLDERS:
+
+    @app.api_route(f"/{_folder}", methods=["PROPFIND", "GET"])
+    @app.api_route(f"/{_folder}/{{path:path}}", methods=["PROPFIND", "GET"])
+    async def parity_webdav(request: Request, path: str = "", folder: str = _folder):
+        if not (scenario := _webdav_scenario(request)):
+            return _webdav_unauthorized()
+        target = f"{folder}/{path}".rstrip("/")
+        if request.method == "GET":
+            body = webdav.content(scenario, target)
+            return Response(body, media_type="application/octet-stream") if body is not None else Response(status_code=404)
+        listing = webdav.propfind(scenario, target)
+        if listing is None:
+            return Response(status_code=404)
+        return Response(listing, status_code=207, media_type="application/xml; charset=utf-8")
 
 
 # ---------------------------------------------------------------------------
