@@ -14,6 +14,7 @@ GET /                - Welcome text
 GET /health          - Health check (Render, uptime monitors)
 GET /System/Info/Public, /Library/VirtualFolders, /Users, /Items, /Users/{u}/Items/{id},
     /Shows/{id}/Seasons, /Shows/{id}/Episodes - Parity Emby/Jellyfin server (app/media_server.py)
+GET /tmdb/3/{path}   - Parity TMDB API (app/tmdb.py)
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ from app.config import (
     SERVER_TIMEZONE,
     VALID_CREDENTIALS,
 )
-from app import favorites, media_server, parity, progress
+from app import favorites, media_server, parity, progress, tmdb
 from app.data import (
     DEFAULT_VOD_SOURCE,
     EPISODE_SOURCES,
@@ -722,6 +723,17 @@ async def media_server_episodes(request: Request, series_id: str, SeasonId: str 
     if not (scenario := _media_server_scenario(request)):
         return _media_server_unauthorized()
     status, body = media_server.episodes(scenario, series_id, SeasonId)
+    return JSONResponse(body, status_code=status)
+
+
+# ---------------------------------------------------------------------------
+# Parity TMDB API (see app/tmdb.py)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/tmdb/3/{path:path}")
+async def parity_tmdb(request: Request, path: str):
+    status, body = tmdb.respond(path, dict(request.query_params))
     return JSONResponse(body, status_code=status)
 
 

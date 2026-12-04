@@ -13,6 +13,11 @@ into two database copies and comparing every row. This module is that provider: 
   failing (HTTP 500) and one ``get_vod_info`` rate limited (HTTP 429).
 - ``limited``: the base catalogue, with ``get_series_info`` for one series rate limited
   (HTTP 429), so a batch of series calls must stop there.
+- ``empty``: the base categories with no live or VOD streams, as a provider blip answers, so
+  an import must keep the streams it already has.
+- ``reshuffled``: the base catalogue rearranged: categories listed in reverse order, streams
+  and series moved to other categories or listed under a second one too, a live category and
+  a series category left empty, and two movies sharing their ids with live streams.
 
 Everything is derived from item indexes (no randomness, no clock), so every request returns
 the same bytes. The data carries the edge cases imports must survive: duplicate names,
@@ -26,7 +31,7 @@ import zlib
 from functools import lru_cache
 
 USERNAME = "parity"
-SCENARIOS = ("base", "changed", "faulty", "limited")
+SCENARIOS = ("base", "changed", "faulty", "limited", "empty", "reshuffled")
 
 # The series whose get_series_info the "limited" scenario answers with HTTP 429
 RATE_LIMITED_SERIES = 300024
@@ -491,17 +496,71 @@ def stream_check(stream_id: str, hop: int) -> tuple[int, str | None, float]:
 # ---------------------------------------------------------------------------
 
 
+def _relisted(
+    items: list[dict], moved: int, emptied: int, again: int, after
+) -> list[dict]:
+    """Items moved to the category ``after`` gives every ``moved``-th one (and out of the
+    ``emptied`` category), with every ``again``-th one listed under the following category too."""
+    key = "series_id" if "series_id" in items[0] else "stream_id"
+    relisted = []
+    for item in items:
+        index = item[key] % 100000
+        category = int(item["category_id"])
+        if index % moved == 0 or category == emptied:
+            category = after(category)
+        if category == emptied:
+            category = after(category)
+        entry = {**item, "category_id": str(category), "category_ids": [category]}
+        relisted.append(entry)
+        if index % again == 0:
+            other = after(category)
+            if other == emptied:
+                other = after(other)
+            relisted.append(
+                {**entry, "category_id": str(other), "category_ids": [other]}
+            )
+    return relisted
+
+
+def _reshuffled(data: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    def cycle(first: int, count: int):
+        return lambda category: first + (category - first + 1) % count
+
+    vod = _relisted(data["vod_streams"], 29, -1, 43, cycle(1001, VOD_CATEGORY_COUNT))
+    # Two movies whose ids are live stream ids
+    for stream_id in (5, 6):
+        vod.append(
+            {**vod[0], "stream_id": stream_id, "name": f"Movie Twin {stream_id}"}
+        )
+    return {
+        "live_categories": list(reversed(data["live_categories"])),
+        "vod_categories": list(reversed(data["vod_categories"])),
+        "series_categories": list(reversed(data["series_categories"])),
+        "live_streams": _relisted(
+            data["live_streams"], 41, 9, 37, cycle(1, LIVE_CATEGORY_COUNT)
+        ),
+        "vod_streams": vod,
+        "series": _relisted(
+            data["series"], 31, 2004, 17, cycle(2001, SERIES_CATEGORY_COUNT)
+        ),
+    }
+
+
 @lru_cache(maxsize=None)
 def listings(scenario: str) -> dict[str, list[dict]]:
-    listing_scenario = "base" if scenario == "faulty" else scenario
-    return {
+    listing_scenario = (
+        "base" if scenario in ("faulty", "empty", "reshuffled") else scenario
+    )
+    empty = scenario == "empty"
+    data = {
         "live_categories": _live_categories(listing_scenario),
         "vod_categories": _vod_categories(listing_scenario),
         "series_categories": _series_categories(listing_scenario),
-        "live_streams": _live_streams(listing_scenario),
-        "vod_streams": _vod_streams(listing_scenario),
+        "live_streams": [] if empty else _live_streams(listing_scenario),
+        "vod_streams": [] if empty else _vod_streams(listing_scenario),
         "series": _series(listing_scenario),
     }
+    return _reshuffled(data) if scenario == "reshuffled" else data
 
 
 def filtered(items: list[dict], category_id: str | None) -> list[dict]:
