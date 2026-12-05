@@ -15,6 +15,10 @@ GET /health          - Health check (Render, uptime monitors)
 GET /System/Info/Public, /Library/VirtualFolders, /Users, /Items, /Users/{u}/Items/{id},
     /Shows/{id}/Seasons, /Shows/{id}/Episodes - Parity Emby/Jellyfin server (app/media_server.py)
 GET /tmdb/3/{path}   - Parity TMDB API (app/tmdb.py)
+GET/POST /arr/{scenario}/api/v3/{path} - Parity Radarr/Sonarr (app/arr.py)
+GET /espn/{sport}/{slug}/{endpoint} - Parity ESPN site API (app/espn.py)
+GET /aio/{path}, /cinemeta/{path}, /kitsu/{path} - Parity AIOStreams + Stremio meta addons (app/aiostreams.py)
+ANY /m3u-proxy-api/{path} - Parity m3u-proxy API (app/m3u_proxy.py)
 """
 
 from __future__ import annotations
@@ -42,7 +46,7 @@ from app.config import (
     SERVER_TIMEZONE,
     VALID_CREDENTIALS,
 )
-from app import cache_source, favorites, media_server, parity, plex, progress, tmdb, webdav
+from app import aiostreams, arr, m3u_proxy, cache_source, espn, favorites, media_server, parity, plex, progress, tmdb, webdav
 from app.data import (
     DEFAULT_VOD_SOURCE,
     EPISODE_SOURCES,
@@ -675,6 +679,16 @@ def _media_server_unauthorized() -> JSONResponse:
     return JSONResponse({"error": "unauthorized"}, status_code=401)
 
 
+@app.get("/Items/{item_id}/Images/{image_type}")
+async def media_server_image(item_id: str, image_type: str):
+    """Artwork for the image proxy parity cases: a generated logo, a 404, or a 500."""
+    if item_id == "missing":
+        return Response(status_code=404)
+    if item_id == "broken":
+        return Response(status_code=500)
+    return Response(content=generate_channel_icon(f"{item_id} {image_type}", "1"), media_type="image/png")
+
+
 @app.get("/System/Info/Public")
 async def media_server_info():
     return {"ServerName": "Parity Media Server", "Version": "4.9.0.0", "Id": "parity"}
@@ -807,6 +821,96 @@ for _folder in webdav.TOP_FOLDERS:
 async def parity_tmdb(request: Request, path: str):
     status, body = tmdb.respond(path, dict(request.query_params))
     return JSONResponse(body, status_code=status)
+
+
+# ---------------------------------------------------------------------------
+# Parity Radarr/Sonarr (see app/arr.py)
+# ---------------------------------------------------------------------------
+
+
+@app.api_route("/arr/{scenario}/api/v3/{path:path}", methods=["GET", "POST"])
+async def parity_arr(request: Request, scenario: str, path: str):
+    try:
+        body = await request.json() if request.method == "POST" else None
+    except ValueError:
+        body = None
+    status, answer = arr.respond(
+        scenario,
+        request.method,
+        path,
+        dict(request.query_params),
+        {name.lower(): value for name, value in request.headers.items()},
+        body,
+    )
+    return JSONResponse(answer, status_code=status)
+
+
+# ---------------------------------------------------------------------------
+# Parity ESPN (see app/espn.py)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/espn/{path:path}")
+async def parity_espn(request: Request, path: str):
+    status, answer = espn.respond(path, dict(request.query_params))
+    return JSONResponse(answer, status_code=status)
+
+
+# ---------------------------------------------------------------------------
+# Parity AIOStreams and the public Stremio meta addons (see app/aiostreams.py)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/aio/{path:path}")
+async def parity_aiostreams(path: str):
+    status, answer = aiostreams.respond(path)
+    return JSONResponse(answer, status_code=status)
+
+
+@app.get("/cinemeta/{path:path}")
+async def parity_cinemeta(path: str):
+    status, answer = aiostreams.public_meta("cinemeta", path)
+    return JSONResponse(answer, status_code=status)
+
+
+@app.get("/kitsu/{path:path}")
+async def parity_kitsu(path: str):
+    status, answer = aiostreams.public_meta("kitsu", path)
+    return JSONResponse(answer, status_code=status)
+
+
+# ---------------------------------------------------------------------------
+# Parity m3u-proxy API (see app/m3u_proxy.py)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/m3u-proxy-api/_log")
+async def parity_m3u_proxy_log():
+    return JSONResponse(m3u_proxy.read_log())
+
+
+@app.post("/m3u-proxy-api/_reset")
+async def parity_m3u_proxy_reset():
+    m3u_proxy.reset()
+    return {"reset": True}
+
+
+@app.get("/m3u-proxy-api/broadcast/{network_id}/live.m3u8")
+async def parity_m3u_proxy_broadcast(network_id: str):
+    """A DVR broadcast's live playlist (relative segment names, one CRLF line), or none."""
+    if network_id.startswith("gone"):
+        return JSONResponse({"detail": "Broadcast not found"}, status_code=404)
+    playlist = (
+        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:1\n"
+        "#EXTINF:6.0,\nlive000001.ts\r\n#EXTINF:6.0,\nlive000002.ts\n#EXTINF:6.0,\nother.ts\n"
+    )
+    return Response(content=playlist, media_type="application/vnd.apple.mpegurl")
+
+
+@app.api_route("/m3u-proxy-api/{path:path}", methods=["GET", "POST", "DELETE"])
+async def parity_m3u_proxy(request: Request, path: str):
+    status, answer = m3u_proxy.respond(request.method, path, dict(request.query_params), await request.body())
+    return JSONResponse(answer, status_code=status)
 
 
 # ---------------------------------------------------------------------------
