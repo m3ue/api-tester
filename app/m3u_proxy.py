@@ -10,6 +10,12 @@ the log, before each server starts.
   editors get the same ids), active with one client; the same URL again reuses it.
 - `GET /streams`, `/streams/by-metadata`, `/streams/counts-by-metadata` and `/streams/{id}`
   answer from the kept streams, metadata values compared as strings (as the real proxy does).
+  `GET /streams` lists every field the real proxy's does; a created stream's `listing` object
+  overrides them, and its `clients` list (each overriding a default client) is what
+  `GET /clients` lists for it (one connected client when absent).
+- `GET /info` answers fixed server information.
+- While a kept stream's URL contains `streams-fail`, `GET /streams` answers 503; with
+  `clients-fail`, `GET /clients` answers 500.
 - `DELETE /streams/{id}`, `/streams/by-metadata` and `/streams/oldest-by-metadata` remove them.
 - `POST /streams/{id}/failover` switches a kept stream to its next source (500 for a stream
   whose URL contains `failover-refused`, 404 for an unknown one).
@@ -66,6 +72,50 @@ def _listed(stream_id: str, stream: dict) -> dict:
     }
 
 
+def _full(stream_id: str, stream: dict) -> dict:
+    """A stream as the real proxy's `GET /streams` lists it."""
+    failover_urls = stream["failover_urls"]
+    full = {
+        **_listed(stream_id, stream),
+        "original_url": stream["url"],
+        "current_url": stream["url"],
+        "user_agent": "parity",
+        "total_bytes_served": 0,
+        "total_segments_served": 0,
+        "error_count": 0,
+        "has_failover": bool(failover_urls or stream["failover_resolver_url"]),
+        "failover_urls": failover_urls,
+        "failover_resolver_url": stream["failover_resolver_url"],
+        "current_failover_index": 0,
+        "failover_attempts": 0,
+        "last_failover_time": None,
+        "last_access": stream["created_at"],
+        "headers": {},
+    }
+    del full["url"]
+    full.update(stream["listing"])
+    return full
+
+
+def _clients(stream_id: str, stream: dict) -> list[dict]:
+    default = {
+        "client_id": stream_id + "-client",
+        "stream_id": stream_id,
+        "user_agent": "parity",
+        "ip_address": "127.0.0.1",
+        "username": None,
+        "bytes_served": 0,
+        "segments_served": 0,
+        "created_at": stream["created_at"],
+        "last_access": stream["created_at"],
+        "is_connected": True,
+    }
+    return [
+        {**default, "client_id": f"{stream_id}-client-{index}", **client}
+        for index, client in enumerate(stream["clients"] or [{}])
+    ]
+
+
 def _create(body: dict, transcode: bool) -> tuple[int, object]:
     url = str(body.get("url") or "")
     if "proxy-fail" in url:
@@ -84,6 +134,10 @@ def _create(body: dict, transcode: bool) -> tuple[int, object]:
             "url": url,
             "metadata": metadata,
             "created_at": _EPOCH.format(len(_streams) % 60),
+            "failover_urls": list(body.get("failover_urls") or []),
+            "failover_resolver_url": body.get("failover_resolver_url"),
+            "listing": dict(body.get("listing") or {}),
+            "clients": list(body.get("clients") or []),
         }
     return 200, {"stream_id": stream_id, "primary_url": url}
 
@@ -111,9 +165,27 @@ def respond(method: str, path: str, query: dict, body: bytes) -> tuple[int, obje
         return _create(payload or {}, transcode=False)
     if method == "POST" and parts == ["transcode"]:
         return _create(payload or {}, transcode=True)
+    if method == "GET" and parts in (["streams"], ["clients"]):
+        marker = "streams-fail" if parts == ["streams"] else "clients-fail"
+        if any(marker in stream["url"] for stream in _streams.values()):
+            return (503, {"detail": "Unavailable"}) if parts == ["streams"] else (500, {"detail": "Broken"})
     if method == "GET" and parts == ["streams"]:
-        listed = [_listed(stream_id, stream) for stream_id, stream in _streams.items()]
+        listed = [_full(stream_id, stream) for stream_id, stream in _streams.items()]
         return 200, {"streams": listed, "total": len(listed)}
+    if method == "GET" and parts == ["clients"]:
+        clients = [
+            client
+            for stream_id, stream in _streams.items()
+            for client in _clients(stream_id, stream)
+        ]
+        return 200, {"total_clients": len(clients), "clients": clients}
+    if method == "GET" and parts == ["info"]:
+        return 200, {
+            "version": "parity",
+            "uptime_seconds": 60.0,
+            "features": {"transcoding": True, "normalization": {}},
+            "workers": {"0": "main", "1": "transcode"},
+        }
     if method == "GET" and parts == ["streams", "by-metadata"]:
         field, value = query.get("field", ""), query.get("value", "")
         matching = [
