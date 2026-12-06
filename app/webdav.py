@@ -93,10 +93,17 @@ _NFO = "Title           : The Beginning\r\nRuntime         : 58 min\r\n"
 
 def files(scenario: str) -> list[dict]:
     """Every file of the scenario's tree: its path (under the root) and size."""
-    paths = [path for path in _BASE_TREE if not (scenario == "changed" and path in _CHANGED_REMOVED)]
+    paths = [
+        path
+        for path in _BASE_TREE
+        if not (scenario == "changed" and path in _CHANGED_REMOVED)
+    ]
     if scenario == "changed":
         paths += _CHANGED_ADDED
-    return [{"path": path, "size": 1000 + zlib.crc32(path.encode()) % 50000} for path in paths]
+    return [
+        {"path": path, "size": 1000 + zlib.crc32(path.encode()) % 50000}
+        for path in paths
+    ]
 
 
 def content(scenario: str, path: str) -> bytes | None:
@@ -120,7 +127,7 @@ def _entries(scenario: str, folder: str) -> list[tuple[str, bool, int | None]] |
         if not file["path"].startswith(prefix):
             continue
         exists = True
-        rest = file["path"][len(prefix):]
+        rest = file["path"][len(prefix) :]
         name, _, deeper = rest.partition("/")
         if deeper:
             children.setdefault(name, (True, None))
@@ -145,13 +152,25 @@ def propfind(scenario: str, path: str) -> str | None:
     responses = [_response(_href(folder) + "/", True, None, folder.rsplit("/", 1)[-1])]
     for name, is_folder, size in entries:
         child = f"{folder}/{name}" if folder else name
-        responses.append(_response(_href(child) + ("/" if is_folder else ""), is_folder, size, name))
-    return '<?xml version="1.0" encoding="utf-8"?>\n<D:multistatus xmlns:D="DAV:">' + "".join(responses) + "</D:multistatus>"
+        responses.append(
+            _response(_href(child) + ("/" if is_folder else ""), is_folder, size, name)
+        )
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n<D:multistatus xmlns:D="DAV:">'
+        + "".join(responses)
+        + "</D:multistatus>"
+    )
 
 
 def _response(href: str, is_folder: bool, size: int | None, name: str) -> str:
-    resource = "<D:resourcetype><D:collection/></D:resourcetype>" if is_folder else "<D:resourcetype/>"
-    length = f"<D:getcontentlength>{size}</D:getcontentlength>" if size is not None else ""
+    resource = (
+        "<D:resourcetype><D:collection/></D:resourcetype>"
+        if is_folder
+        else "<D:resourcetype/>"
+    )
+    length = (
+        f"<D:getcontentlength>{size}</D:getcontentlength>" if size is not None else ""
+    )
     return (
         f"<D:response><D:href>{html.escape(href)}</D:href><D:propstat><D:prop>"
         f"{resource}{length}<D:displayname>{html.escape(name)}</D:displayname>"

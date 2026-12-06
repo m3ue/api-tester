@@ -30,12 +30,30 @@ MOVIE_COUNT = 460
 SERIES_COUNT = 36
 
 LIBRARIES = [
-    {"ItemId": "lib-movies", "Name": "Movies", "CollectionType": "movies", "Locations": ["/media/movies"]},
-    {"ItemId": "lib-shows", "Name": "TV Shows", "CollectionType": "tvshows", "Locations": ["/media/tv"]},
+    {
+        "ItemId": "lib-movies",
+        "Name": "Movies",
+        "CollectionType": "movies",
+        "Locations": ["/media/movies"],
+    },
+    {
+        "ItemId": "lib-shows",
+        "Name": "TV Shows",
+        "CollectionType": "tvshows",
+        "Locations": ["/media/tv"],
+    },
     {"ItemId": "lib-mixed", "Name": "Home Videos", "Locations": ["/media/home"]},
 ]
 
-_GENRES = ["Action", "Comedy", "Drama", "Sci-Fi", "Documentary", "Animation", "Thriller"]
+_GENRES = [
+    "Action",
+    "Comedy",
+    "Drama",
+    "Sci-Fi",
+    "Documentary",
+    "Animation",
+    "Thriller",
+]
 _CONTAINERS = ["mkv", "MP4", "ts", None, "avi"]
 _RATINGS = ["PG-13", "R", "TV-MA", None, "G"]
 
@@ -51,7 +69,11 @@ def scenario(headers: dict[str, str], query: dict[str, str]) -> str | None:
     if 'Token="' in authorization:
         tokens.append(authorization.split('Token="', 1)[1].split('"', 1)[0])
     for token in tokens:
-        if token and token.startswith(TOKEN_PREFIX) and token.removeprefix(TOKEN_PREFIX) in SCENARIOS:
+        if (
+            token
+            and token.startswith(TOKEN_PREFIX)
+            and token.removeprefix(TOKEN_PREFIX) in SCENARIOS
+        ):
             return token.removeprefix(TOKEN_PREFIX)
     return None
 
@@ -59,7 +81,12 @@ def scenario(headers: dict[str, str], query: dict[str, str]) -> str | None:
 def _people(seed: int) -> list[dict]:
     people = []
     for index in range(seed % 5):
-        person = {"Name": f"Actor {(seed + index) % 97}", "Id": f"p{(seed + index) % 97}", "Type": "Actor", "Role": f"Role {index}" if index % 2 == 0 else None}
+        person = {
+            "Name": f"Actor {(seed + index) % 97}",
+            "Id": f"p{(seed + index) % 97}",
+            "Type": "Actor",
+            "Role": f"Role {index}" if index % 2 == 0 else None,
+        }
         if person["Role"] is None:
             del person["Role"]
         if (seed + index) % 3 == 0:
@@ -68,7 +95,9 @@ def _people(seed: int) -> list[dict]:
             person["Name"] = ""
         people.append(person)
     if seed % 4 != 0:
-        people.append({"Name": f"Director {seed % 13}", "Id": f"d{seed % 13}", "Type": "Director"})
+        people.append(
+            {"Name": f"Director {seed % 13}", "Id": f"d{seed % 13}", "Type": "Director"}
+        )
     return people
 
 
@@ -81,7 +110,13 @@ def _date(seed: int) -> str:
 
 def _movie(index: int, scenario: str) -> dict:
     seed = _h(f"movie-{index}")
-    genres = [] if index % 23 == 0 else [_GENRES[(index + offset) % len(_GENRES)] for offset in range(1 + index % 3)]
+    genres = (
+        []
+        if index % 23 == 0
+        else [
+            _GENRES[(index + offset) % len(_GENRES)] for offset in range(1 + index % 3)
+        ]
+    )
     if scenario == "changed" and index % 10 == 0:
         genres = ["Western"]
     name = f"Parity Movie {index}"
@@ -95,13 +130,20 @@ def _movie(index: int, scenario: str) -> dict:
         "Overview": "" if index % 11 == 0 else f"Overview of movie {index}.",
         "CommunityRating": None if index % 8 == 0 else round(5 + (seed % 50) / 10, 1),
         "ProductionYear": 1990 + index % 34,
-        "RunTimeTicks": 0 if index % 19 == 0 else (5400 + seed % 3600) * 10_000_000 + seed % 9_999_999,
+        "RunTimeTicks": 0
+        if index % 19 == 0
+        else (5400 + seed % 3600) * 10_000_000 + seed % 9_999_999,
         "People": _people(seed),
         "PremiereDate": _date(seed),
         "DateCreated": _date(seed + 1),
-        "ProviderIds": {"Tmdb": "" if index % 13 == 0 else str(1000 + index), "Imdb": f"tt{1000000 + index}"},
+        "ProviderIds": {
+            "Tmdb": "" if index % 13 == 0 else str(1000 + index),
+            "Imdb": f"tt{1000000 + index}",
+        },
         "Studios": [{"Name": f"Studio {seed % 6}"}] if index % 5 else [],
-        "ProductionLocations": "United States" if index % 29 == 0 else (["Canada", "France"] if index % 3 == 0 else []),
+        "ProductionLocations": "United States"
+        if index % 29 == 0
+        else (["Canada", "France"] if index % 3 == 0 else []),
         "ImageTags": {"Primary": "p", **({"Logo": "l"} if index % 4 == 0 else {})},
     }
     if index % 6:
@@ -111,19 +153,34 @@ def _movie(index: int, scenario: str) -> dict:
     if index % 21 == 0:
         movie["OfficialRating"] = _RATINGS[index % len(_RATINGS)]
     container = _CONTAINERS[index % len(_CONTAINERS)]
-    movie["MediaSources"] = [] if container is None else [{"Container": container, "Bitrate": 4_000_000 + seed % 1000}]
+    movie["MediaSources"] = (
+        []
+        if container is None
+        else [{"Container": container, "Bitrate": 4_000_000 + seed % 1000}]
+    )
     return movie
 
 
 def movies(scenario: str, library: str | None) -> list[dict]:
     if library not in (None, "lib-movies", "lib-mixed"):
         return []
-    indexes = range(MOVIE_COUNT) if library != "lib-mixed" else range(MOVIE_COUNT, MOVIE_COUNT + 12)
+    indexes = (
+        range(MOVIE_COUNT)
+        if library != "lib-mixed"
+        else range(MOVIE_COUNT, MOVIE_COUNT + 12)
+    )
     if library is None:
         indexes = range(MOVIE_COUNT + 12)
-    items = [_movie(index, scenario) for index in indexes if not (scenario == "changed" and index % 15 == 7)]
+    items = [
+        _movie(index, scenario)
+        for index in indexes
+        if not (scenario == "changed" and index % 15 == 7)
+    ]
     if scenario == "changed" and library in (None, "lib-movies"):
-        items += [_movie(index, scenario) for index in range(MOVIE_COUNT + 100, MOVIE_COUNT + 120)]
+        items += [
+            _movie(index, scenario)
+            for index in range(MOVIE_COUNT + 100, MOVIE_COUNT + 120)
+        ]
     return items
 
 
@@ -133,7 +190,9 @@ def _series_item(index: int) -> dict:
         "Id": f"s{index:03x}",
         "Name": f"Parity Show {index}",
         "Type": "Series",
-        "Genres": [] if index % 9 == 0 else [_GENRES[index % len(_GENRES)], _GENRES[(index + 2) % len(_GENRES)]],
+        "Genres": []
+        if index % 9 == 0
+        else [_GENRES[index % len(_GENRES)], _GENRES[(index + 2) % len(_GENRES)]],
         "Overview": f"About show {index}." if index % 5 else "",
         "CommunityRating": round(6 + (seed % 40) / 10, 1),
         "OfficialRating": _RATINGS[index % len(_RATINGS)],
@@ -148,10 +207,18 @@ def _series_item(index: int) -> dict:
 def series(scenario: str, library: str | None) -> list[dict]:
     if library not in (None, "lib-shows", "lib-mixed"):
         return []
-    indexes = range(SERIES_COUNT) if library != "lib-mixed" else range(SERIES_COUNT, SERIES_COUNT + 2)
+    indexes = (
+        range(SERIES_COUNT)
+        if library != "lib-mixed"
+        else range(SERIES_COUNT, SERIES_COUNT + 2)
+    )
     if library is None:
         indexes = range(SERIES_COUNT + 2)
-    return [_series_item(index) for index in indexes if not (scenario == "changed" and index == 4)]
+    return [
+        _series_item(index)
+        for index in indexes
+        if not (scenario == "changed" and index == 4)
+    ]
 
 
 def _series_index(series_id: str) -> int | None:
@@ -168,12 +235,20 @@ def series_details(series_id: str) -> dict | None:
     seed = _h(f"series-{index}")
     details = _series_item(index) | {
         "People": _people(seed),
-        "ProviderIds": {"Tmdb": str(5000 + index) if index % 4 else "", "Tvdb": str(7000 + index), "Imdb": f"tt{2000000 + index}"},
-        "Studios": [{"Name": f"Network {index % 4}"}, {"Name": ""}] if index % 3 else [],
+        "ProviderIds": {
+            "Tmdb": str(5000 + index) if index % 4 else "",
+            "Tvdb": str(7000 + index),
+            "Imdb": f"tt{2000000 + index}",
+        },
+        "Studios": [{"Name": f"Network {index % 4}"}, {"Name": ""}]
+        if index % 3
+        else [],
         "ImageTags": {"Primary": "p", **({"Logo": "l"} if index % 2 == 0 else {})},
     }
     if index % 8 != 1:
-        details["BackdropImageTags"] = [f"b{index}", "/backdrop.jpg"] if index % 2 else [f"b{index}"]
+        details["BackdropImageTags"] = (
+            [f"b{index}", "/backdrop.jpg"] if index % 2 else [f"b{index}"]
+        )
     if index % 10 == 3:
         details["Directors"] = [f"Showrunner {index}"]
     if index % 6 == 0:
@@ -188,7 +263,11 @@ def seasons(scenario: str, series_id: str) -> tuple[int, dict]:
     count = 1 + index % 3
     items = []
     for number in range(1, count + 1):
-        season: dict = {"Id": f"{series_id}-s{number}", "Name": f"Season {number}", "IndexNumber": number}
+        season: dict = {
+            "Id": f"{series_id}-s{number}",
+            "Name": f"Season {number}",
+            "IndexNumber": number,
+        }
         if number == 1 and index % 5 == 0:
             season["Overview"] = f"First season of show {index}."
         if number == 2 and index % 11 == 2:
@@ -217,7 +296,9 @@ def episodes(scenario: str, series_id: str, season_id: str | None) -> tuple[int,
             "RunTimeTicks": (1200 + seed % 2400) * 10_000_000,
             "DateCreated": _date(seed),
             "PremiereDate": _date(seed + 5),
-            "ProviderIds": {"Tmdb": str(90000 + seed % 1000)} if seed % 2 else {"Tvdb": str(seed % 5000)},
+            "ProviderIds": {"Tmdb": str(90000 + seed % 1000)}
+            if seed % 2
+            else {"Tvdb": str(seed % 5000)},
             "CommunityRating": round(5 + (seed % 50) / 10, 1),
         }
         if item["Name"] is None:
@@ -225,7 +306,11 @@ def episodes(scenario: str, series_id: str, season_id: str | None) -> tuple[int,
         if episode % 3 == 0:
             item["Bitrate"] = 2_000_000 + seed % 1000
         container = _CONTAINERS[(index + episode) % len(_CONTAINERS)]
-        item["MediaSources"] = [] if container is None else [{"Container": container, "Bitrate": 3_000_000 + seed % 1000}]
+        item["MediaSources"] = (
+            []
+            if container is None
+            else [{"Container": container, "Bitrate": 3_000_000 + seed % 1000}]
+        )
         if scenario == "changed" and index % 3 == 1 and episode == 1:
             item["Name"] = "Renamed Episode"
         items.append(item)
@@ -235,7 +320,13 @@ def episodes(scenario: str, series_id: str, season_id: str | None) -> tuple[int,
 def items(scenario: str, params: dict[str, str]) -> dict:
     library = params.get("ParentId")
     kind = params.get("IncludeItemTypes")
-    listed = movies(scenario, library) if kind == "Movie" else series(scenario, library) if kind == "Series" else []
+    listed = (
+        movies(scenario, library)
+        if kind == "Movie"
+        else series(scenario, library)
+        if kind == "Series"
+        else []
+    )
     start = int(params.get("StartIndex", 0))
     limit = int(params.get("Limit", len(listed) or 1))
-    return {"Items": listed[start:start + limit], "TotalRecordCount": len(listed)}
+    return {"Items": listed[start : start + limit], "TotalRecordCount": len(listed)}

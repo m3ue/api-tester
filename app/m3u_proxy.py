@@ -60,7 +60,9 @@ def _listed(stream_id: str, stream: dict) -> dict:
         "is_active": True,
         "created_at": stream["created_at"],
         "url": stream["url"],
-        "stream_type": "Transcoding" if stream["metadata"].get("transcoding") else "Live Continuous",
+        "stream_type": "Transcoding"
+        if stream["metadata"].get("transcoding")
+        else "Live Continuous",
     }
 
 
@@ -68,7 +70,11 @@ def _create(body: dict, transcode: bool) -> tuple[int, object]:
     url = str(body.get("url") or "")
     if "proxy-fail" in url:
         return 500, {"detail": "upstream refused"}
-    kind = f"transcode|{body.get('profile') or body.get('resolver') or ''}" if transcode else "direct"
+    kind = (
+        f"transcode|{body.get('profile') or body.get('resolver') or ''}"
+        if transcode
+        else "direct"
+    )
     stream_id = "fake" + hashlib.md5(f"{kind}|{url}".encode()).hexdigest()[:12]
     if stream_id not in _streams:
         metadata = _stringify(body.get("metadata") or {})
@@ -91,7 +97,14 @@ def respond(method: str, path: str, query: dict, body: bytes) -> tuple[int, obje
         payload = json.loads(body) if body else None
     except ValueError:
         payload = body.decode(errors="replace")
-    _log.append({"method": method, "path": "/" + path, "query": dict(sorted(query.items())), "body": payload})
+    _log.append(
+        {
+            "method": method,
+            "path": "/" + path,
+            "query": dict(sorted(query.items())),
+            "body": payload,
+        }
+    )
 
     parts = [part for part in path.split("/") if part]
     if method == "POST" and parts == ["streams"]:
@@ -103,7 +116,11 @@ def respond(method: str, path: str, query: dict, body: bytes) -> tuple[int, obje
         return 200, {"streams": listed, "total": len(listed)}
     if method == "GET" and parts == ["streams", "by-metadata"]:
         field, value = query.get("field", ""), query.get("value", "")
-        matching = [_listed(stream_id, stream) for stream_id, stream in _streams.items() if _matches(stream, field, value)]
+        matching = [
+            _listed(stream_id, stream)
+            for stream_id, stream in _streams.items()
+            if _matches(stream, field, value)
+        ]
         return 200, {
             "filter": {"field": field, "value": value},
             "matching_streams": matching,
@@ -112,7 +129,11 @@ def respond(method: str, path: str, query: dict, body: bytes) -> tuple[int, obje
         }
     if method == "GET" and parts == ["streams", "counts-by-metadata"]:
         field = query.get("field", "")
-        values = [value.strip() for value in query.get("values", "").split(",") if value.strip()]
+        values = [
+            value.strip()
+            for value in query.get("values", "").split(",")
+            if value.strip()
+        ]
         counts = {value: 0 for value in values}
         for stream in _streams.values():
             current = str(stream["metadata"].get(field, ""))
@@ -123,25 +144,44 @@ def respond(method: str, path: str, query: dict, body: bytes) -> tuple[int, obje
         field, value = query.get("field", ""), query.get("value", "")
         exclude = query.get("exclude_channel_id")
         candidates = [
-            stream_id for stream_id, stream in _streams.items()
-            if _matches(stream, field, value) and (exclude is None or stream["metadata"].get("id") != exclude)
+            stream_id
+            for stream_id, stream in _streams.items()
+            if _matches(stream, field, value)
+            and (exclude is None or stream["metadata"].get("id") != exclude)
         ]
         if not candidates:
             return 200, {"deleted_count": 0, "message": "No matching streams"}
-        oldest = min(candidates, key=lambda stream_id: _streams[stream_id]["created_at"])
+        oldest = min(
+            candidates, key=lambda stream_id: _streams[stream_id]["created_at"]
+        )
         del _streams[oldest]
-        return 200, {"deleted_count": 1, "deleted_stream": oldest, "stream_age_seconds": 60}
+        return 200, {
+            "deleted_count": 1,
+            "deleted_stream": oldest,
+            "stream_age_seconds": 60,
+        }
     if method == "DELETE" and parts == ["streams", "by-metadata"]:
         field, value = query.get("field", ""), query.get("value", "")
         exclude = query.get("exclude_channel_id")
         deleted = [
-            stream_id for stream_id, stream in _streams.items()
-            if _matches(stream, field, value) and (exclude is None or stream["metadata"].get("id") != exclude)
+            stream_id
+            for stream_id, stream in _streams.items()
+            if _matches(stream, field, value)
+            and (exclude is None or stream["metadata"].get("id") != exclude)
         ]
         for stream_id in deleted:
             del _streams[stream_id]
-        return 200, {"deleted_count": len(deleted), "deleted_streams": deleted, "message": "Streams stopped"}
-    if method == "POST" and len(parts) == 3 and parts[0] == "streams" and parts[2] == "failover":
+        return 200, {
+            "deleted_count": len(deleted),
+            "deleted_streams": deleted,
+            "message": "Streams stopped",
+        }
+    if (
+        method == "POST"
+        and len(parts) == 3
+        and parts[0] == "streams"
+        and parts[2] == "failover"
+    ):
         stream = _streams.get(parts[1])
         if stream is None:
             return 404, {"detail": "Stream not found"}
@@ -155,5 +195,9 @@ def respond(method: str, path: str, query: dict, body: bytes) -> tuple[int, obje
         if method == "DELETE":
             del _streams[parts[1]]
             return 200, {"message": "Stream deleted"}
-        return 200, {"stream": _listed(parts[1], stream), "clients": [], "client_count": 1}
+        return 200, {
+            "stream": _listed(parts[1], stream),
+            "clients": [],
+            "client_count": 1,
+        }
     return 404, {"detail": "Not Found"}

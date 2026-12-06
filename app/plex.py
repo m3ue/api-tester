@@ -38,7 +38,15 @@ SECTIONS = [
 MOVIES_PER_SECTION = {"1": 120, "3": 30}
 SHOW_COUNT = 14
 
-_GENRES = ["Action", "Comedy", "Drama", "Sci-Fi", "Documentary", "Animation", "Thriller"]
+_GENRES = [
+    "Action",
+    "Comedy",
+    "Drama",
+    "Sci-Fi",
+    "Documentary",
+    "Animation",
+    "Thriller",
+]
 _CONTAINERS = ["mkv", "MP4", "avi", None]
 _RATINGS = ["PG-13", "R", "TV-MA", None, "G"]
 
@@ -59,7 +67,9 @@ def _roles(seed: int) -> list[dict]:
     for index in range(seed % 4):
         role = {"tag": f"Actor {(seed + index) % 53}", "role": f"Role {index}"}
         if (seed + index) % 3 == 0:
-            role["thumb"] = f"https://metadata-static.plex.tv/people/{(seed + index) % 53}.jpg"
+            role["thumb"] = (
+                f"https://metadata-static.plex.tv/people/{(seed + index) % 53}.jpg"
+            )
         elif (seed + index) % 3 == 1:
             role["thumb"] = f"/library/people/{(seed + index) % 53}/thumb"
         if (seed + index) % 5 == 0:
@@ -86,7 +96,9 @@ def _common(seed: int) -> dict:
     if seed % 7:
         item["year"] = 1980 + seed % 44
     if seed % 9:
-        item["originallyAvailableAt"] = f"{1980 + seed % 44}-{1 + seed % 12:02d}-{1 + seed % 28:02d}"
+        item["originallyAvailableAt"] = (
+            f"{1980 + seed % 44}-{1 + seed % 12:02d}-{1 + seed % 28:02d}"
+        )
     if seed % 6:
         item["summary"] = f"Summary {seed}"
     if seed % 4:
@@ -96,7 +108,10 @@ def _common(seed: int) -> dict:
     if seed % 5 != 3:
         item["contentRating"] = _RATINGS[seed % len(_RATINGS)]
     if seed % 8:
-        item["Genre"] = [{"tag": _GENRES[(seed + offset) % len(_GENRES)]} for offset in range(1 + seed % 3)]
+        item["Genre"] = [
+            {"tag": _GENRES[(seed + offset) % len(_GENRES)]}
+            for offset in range(1 + seed % 3)
+        ]
     if seed % 10:
         item["addedAt"] = 1704067200 + seed * 3600
     if seed % 2:
@@ -151,17 +166,30 @@ def _movie(section: str, index: int, scenario: str) -> dict | None:
 
 def _movies(section: str, scenario: str) -> list[dict]:
     count = MOVIES_PER_SECTION[section] + (6 if scenario == "changed" else 0)
-    return [movie for index in range(1, count + 1) if (movie := _movie(section, index, scenario))]
+    return [
+        movie
+        for index in range(1, count + 1)
+        if (movie := _movie(section, index, scenario))
+    ]
 
 
 def _show(index: int) -> dict:
     seed = _h(f"show:{index}") % 10000
-    return {"ratingKey": f"9{index:03d}", "type": "show", "title": f"Show {index}", **_common(seed)}
+    return {
+        "ratingKey": f"9{index:03d}",
+        "type": "show",
+        "title": f"Show {index}",
+        **_common(seed),
+    }
 
 
 def _shows(scenario: str) -> list[dict]:
     count = SHOW_COUNT + (2 if scenario == "changed" else 0)
-    return [_show(index) for index in range(1, count + 1) if not (scenario == "changed" and index == 5)]
+    return [
+        _show(index)
+        for index in range(1, count + 1)
+        if not (scenario == "changed" and index == 5)
+    ]
 
 
 def _show_index(rating_key: str) -> int | None:
@@ -247,7 +275,9 @@ def respond(scenario: str, path: str) -> tuple[int, dict]:
         key = parts[2]
         show = _show_index(key)
         if len(parts) == 3:
-            if show is not None and any(item["ratingKey"] == key for item in _shows(scenario)):
+            if show is not None and any(
+                item["ratingKey"] == key for item in _shows(scenario)
+            ):
                 if scenario == "flaky" and show == 2:
                     return 500, {"error": "details unavailable"}
                 return 200, _container([_show(show)])
@@ -262,7 +292,11 @@ def respond(scenario: str, path: str) -> tuple[int, dict]:
                 return 500, {"error": "episodes unavailable"}
             return 200, _container(_episodes(show, number, scenario))
         if parts[3] == "allLeaves" and show is not None:
-            leaves = [episode for season in _seasons(show, scenario) for episode in _episodes(show, int(season["ratingKey"][4:6]), scenario)]
+            leaves = [
+                episode
+                for season in _seasons(show, scenario)
+                for episode in _episodes(show, int(season["ratingKey"][4:6]), scenario)
+            ]
             return 200, _container(leaves)
 
     return 404, {"error": "not found"}

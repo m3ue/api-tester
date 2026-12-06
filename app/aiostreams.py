@@ -28,17 +28,34 @@ def _meta(kind: str, item_id: str, source: str) -> dict:
         "runtime": "22 min",
         "genres": ["Drama", "Comedy"],
         "cast_list": [
-            {"id": 1, "name": "Lead", "character": "Hero", "photo": "https://image.tmdb.org/t/p/w185/lead.jpg"},
+            {
+                "id": 1,
+                "name": "Lead",
+                "character": "Hero",
+                "photo": "https://image.tmdb.org/t/p/w185/lead.jpg",
+            },
             {"id": 2, "name": "No Photo", "character": "Extra", "photo": None},
             "junk",
         ],
         "clearlogo": "https://image.tmdb.org/t/p/original/logo.svg",
-        "links": [{"category": "imdb", "name": item_id, "url": f"https://imdb.test/title/{item_id}"}],
+        "links": [
+            {
+                "category": "imdb",
+                "name": item_id,
+                "url": f"https://imdb.test/title/{item_id}",
+            }
+        ],
         "rating": 8.0,
     }
     if kind == "series":
         meta["videos"] = [
-            {"id": f"{item_id}:1:1", "season": 1, "episode": 1, "title": "Pilot", "moviedb_id": 501},
+            {
+                "id": f"{item_id}:1:1",
+                "season": 1,
+                "episode": 1,
+                "title": "Pilot",
+                "moviedb_id": 501,
+            },
             {"id": f"{item_id}:1:2", "season": 1, "episode": 2, "title": "Second"},
         ]
     return {"meta": meta}
@@ -75,8 +92,15 @@ def streams(kind: str, item_id: str) -> tuple[int, object]:
         return 500, {"err": "boom"}
     return 200, {
         "streams": [
-            {"name": f"{item_id} 4K", "url": "https://debrid.test/dl/Movie.Name.2160p.MKV?token=secret.mp4"},
-            {"name": "MP4", "url": "https://debrid.test/dl/video.mp4", "behaviorHints": {"filename": "video.mp4"}},
+            {
+                "name": f"{item_id} 4K",
+                "url": "https://debrid.test/dl/Movie.Name.2160p.MKV?token=secret.mp4",
+            },
+            {
+                "name": "MP4",
+                "url": "https://debrid.test/dl/video.mp4",
+                "behaviorHints": {"filename": "video.mp4"},
+            },
             {"name": "Unknown", "url": "https://debrid.test/play.php?id=1"},
             {"name": "Bare", "url": "https://debrid.test/stream/abc"},
             {"name": "Magnet", "url": "magnet:?xt=urn:btih:abc&dn=file.mp4"},
@@ -95,7 +119,11 @@ def respond(path: str) -> tuple[int, object]:
         return 404, {"err": "not found"}
     parts[-1] = parts[-1][: -len(".json")]
     if parts[0] == "manifest" and len(parts) == 1:
-        return 200, {"id": "parity.aio", "name": "Parity AIO", "resources": ["catalog", "meta", "stream"]}
+        return 200, {
+            "id": "parity.aio",
+            "name": "Parity AIO",
+            "resources": ["catalog", "meta", "stream"],
+        }
     if parts[0] == "catalog" and len(parts) in (3, 4):
         return catalog(parts[1], parts[2], parts[3] if len(parts) == 4 else "")
     if parts[0] == "meta" and len(parts) == 3:

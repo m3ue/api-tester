@@ -46,7 +46,20 @@ from app.config import (
     SERVER_TIMEZONE,
     VALID_CREDENTIALS,
 )
-from app import aiostreams, arr, m3u_proxy, cache_source, espn, favorites, media_server, parity, plex, progress, tmdb, webdav
+from app import (
+    aiostreams,
+    arr,
+    m3u_proxy,
+    cache_source,
+    espn,
+    favorites,
+    media_server,
+    parity,
+    plex,
+    progress,
+    tmdb,
+    webdav,
+)
 from app.data import (
     DEFAULT_VOD_SOURCE,
     EPISODE_SOURCES,
@@ -686,7 +699,10 @@ async def media_server_image(item_id: str, image_type: str):
         return Response(status_code=404)
     if item_id == "broken":
         return Response(status_code=500)
-    return Response(content=generate_channel_icon(f"{item_id} {image_type}", "1"), media_type="image/png")
+    return Response(
+        content=generate_channel_icon(f"{item_id} {image_type}", "1"),
+        media_type="image/png",
+    )
 
 
 @app.get("/System/Info/Public")
@@ -696,7 +712,11 @@ async def media_server_info():
 
 @app.get("/Library/VirtualFolders")
 async def media_server_libraries(request: Request):
-    return media_server.LIBRARIES if _media_server_scenario(request) else _media_server_unauthorized()
+    return (
+        media_server.LIBRARIES
+        if _media_server_scenario(request)
+        else _media_server_unauthorized()
+    )
 
 
 @app.get("/Users")
@@ -721,7 +741,11 @@ async def media_server_item(request: Request, user_id: str, item_id: str):
     if not _media_server_scenario(request):
         return _media_server_unauthorized()
     details = media_server.series_details(item_id)
-    return details if details is not None else JSONResponse({"error": "not found"}, status_code=404)
+    return (
+        details
+        if details is not None
+        else JSONResponse({"error": "not found"}, status_code=404)
+    )
 
 
 @app.get("/Shows/{series_id}/Seasons")
@@ -733,7 +757,9 @@ async def media_server_seasons(request: Request, series_id: str):
 
 
 @app.get("/Shows/{series_id}/Episodes")
-async def media_server_episodes(request: Request, series_id: str, SeasonId: str | None = None):
+async def media_server_episodes(
+    request: Request, series_id: str, SeasonId: str | None = None
+):
     if not (scenario := _media_server_scenario(request)):
         return _media_server_unauthorized()
     status, body = media_server.episodes(scenario, series_id, SeasonId)
@@ -764,14 +790,18 @@ def _webdav_scenario(request: Request) -> str | None:
     if not authorization.startswith("Basic "):
         return None
     try:
-        username, _, password = base64.b64decode(authorization[6:]).decode().partition(":")
+        username, _, password = (
+            base64.b64decode(authorization[6:]).decode().partition(":")
+        )
     except ValueError:
         return None
     return password if webdav.is_authorized(username, password) else None
 
 
 def _webdav_unauthorized() -> Response:
-    return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="parity"'})
+    return Response(
+        status_code=401, headers={"WWW-Authenticate": 'Basic realm="parity"'}
+    )
 
 
 @app.get("/parity/cache/{kind}/{name}")
@@ -792,7 +822,11 @@ async def parity_webdav_tree(scenario: str):
 async def parity_webdav_root(request: Request):
     if not (scenario := _webdav_scenario(request)):
         return _webdav_unauthorized()
-    return Response(webdav.propfind(scenario, ""), status_code=207, media_type="application/xml; charset=utf-8")
+    return Response(
+        webdav.propfind(scenario, ""),
+        status_code=207,
+        media_type="application/xml; charset=utf-8",
+    )
 
 
 for _folder in webdav.TOP_FOLDERS:
@@ -805,11 +839,17 @@ for _folder in webdav.TOP_FOLDERS:
         target = f"{folder}/{path}".rstrip("/")
         if request.method == "GET":
             body = webdav.content(scenario, target)
-            return Response(body, media_type="application/octet-stream") if body is not None else Response(status_code=404)
+            return (
+                Response(body, media_type="application/octet-stream")
+                if body is not None
+                else Response(status_code=404)
+            )
         listing = webdav.propfind(scenario, target)
         if listing is None:
             return Response(status_code=404)
-        return Response(listing, status_code=207, media_type="application/xml; charset=utf-8")
+        return Response(
+            listing, status_code=207, media_type="application/xml; charset=utf-8"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -909,7 +949,9 @@ async def parity_m3u_proxy_broadcast(network_id: str):
 
 @app.api_route("/m3u-proxy-api/{path:path}", methods=["GET", "POST", "DELETE"])
 async def parity_m3u_proxy(request: Request, path: str):
-    status, answer = m3u_proxy.respond(request.method, path, dict(request.query_params), await request.body())
+    status, answer = m3u_proxy.respond(
+        request.method, path, dict(request.query_params), await request.body()
+    )
     return JSONResponse(answer, status_code=status)
 
 
