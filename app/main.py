@@ -59,6 +59,7 @@ from app import (
     progress,
     tmdb,
     webdav,
+    webhook,
 )
 from app.data import (
     DEFAULT_VOD_SOURCE,
@@ -808,6 +809,12 @@ def _webdav_unauthorized() -> Response:
 async def parity_cache_source(kind: str, name: str, request: Request):
     """A cached content download's source (see app/cache_source.py)."""
     return cache_source.respond(kind, name, request)
+
+
+@app.api_route("/parity/webhook/{kind}", methods=["GET", "POST"])
+async def parity_webhook(kind: str, request: Request):
+    """A post process webhook (see app/webhook.py)."""
+    return await webhook.respond(kind, request)
 
 
 @app.get("/parity/webdav-tree/{scenario}")
