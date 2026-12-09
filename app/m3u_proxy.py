@@ -168,7 +168,11 @@ def respond(method: str, path: str, query: dict, body: bytes) -> tuple[int, obje
     if method == "GET" and parts in (["streams"], ["clients"]):
         marker = "streams-fail" if parts == ["streams"] else "clients-fail"
         if any(marker in stream["url"] for stream in _streams.values()):
-            return (503, {"detail": "Unavailable"}) if parts == ["streams"] else (500, {"detail": "Broken"})
+            return (
+                (503, {"detail": "Unavailable"})
+                if parts == ["streams"]
+                else (500, {"detail": "Broken"})
+            )
     if method == "GET" and parts == ["streams"]:
         listed = [_full(stream_id, stream) for stream_id, stream in _streams.items()]
         return 200, {"streams": listed, "total": len(listed)}

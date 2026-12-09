@@ -250,6 +250,27 @@ def respond(path: str, query: dict[str, str]) -> tuple[int, dict]:
             1 + _hash(filters) % 4,
         )
 
+    # The genre lists genre reclassify routes items by: a padded name, one lower-cased
+    if path == "/genre/movie/list":
+        return 200, {
+            "genres": [
+                {"id": 28, "name": "Action"},
+                {"id": 35, "name": "Comedy"},
+                {"id": 18, "name": " Drama "},
+                {"id": 878, "name": "Science Fiction"},
+                {"id": 99, "name": "documentary"},
+            ]
+        }
+    if path == "/genre/tv/list":
+        return 200, {
+            "genres": [
+                {"id": 10759, "name": "Action & Adventure"},
+                {"id": 16, "name": "Animation"},
+                {"id": 10762, "name": "Kids"},
+                {"id": 18, "name": "Drama"},
+            ]
+        }
+
     match = re.match(r"^/search/(movie|tv)$", path)
     if match:
         year = query.get("year") or query.get("first_air_date_year")

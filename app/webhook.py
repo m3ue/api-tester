@@ -29,7 +29,9 @@ async def respond(kind: str, request: Request) -> Response:
     if kind.startswith("redirect-"):
         hops = int(kind.removeprefix("redirect-") or 0)
         target = "echo" if hops <= 1 else f"redirect-{hops - 1}"
-        return Response(status_code=302, headers={"Location": f"/parity/webhook/{target}"})
+        return Response(
+            status_code=302, headers={"Location": f"/parity/webhook/{target}"}
+        )
     if kind == "see-other":
         return Response(status_code=303, headers={"Location": "/parity/webhook/echo"})
     if kind == "temporary":
@@ -47,11 +49,15 @@ async def respond(kind: str, request: Request) -> Response:
         # Every value, as one list (RFC 9110): a header sent on two lines reads the same as
         # its values joined on one
         "headers": {
-            name: ", ".join(request.headers.getlist(name)) for name in HEADERS if name in request.headers
+            name: ", ".join(request.headers.getlist(name))
+            for name in HEADERS
+            if name in request.headers
         },
         "body": body,
     }
     text = json.dumps(description, sort_keys=True)
     if kind == "long":
         text += " " + "x" * 300
-    return Response(text, status_code=500 if kind == "fail" else 200, media_type="text/plain")
+    return Response(
+        text, status_code=500 if kind == "fail" else 200, media_type="text/plain"
+    )
