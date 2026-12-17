@@ -78,7 +78,7 @@ from app.data import (
     LIVE_HLS_URL,
     actor_filmography,
 )
-from app.epg import get_day_epg, get_full_epg, get_short_epg
+from app.epg import get_day_epg, get_full_epg, get_short_epg, get_xmltv
 from app.icons import generate_channel_icon
 
 app = FastAPI(
@@ -578,6 +578,20 @@ async def get_m3u(
         lines.append(stream_url)
 
     return PlainTextResponse("\n".join(lines), media_type="application/x-mpegurl")
+
+
+@app.api_route("/xmltv.php", methods=["GET", "HEAD"])
+async def get_xmltv_guide(
+    username: str | None = Query(default=None),
+    password: str | None = Query(default=None),
+):
+    """The guide as XMLTV, where Xtream clients (and m3u-editor's "auto fetch EPG") look for it."""
+    if not _check_auth(username, password):
+        return PlainTextResponse("Unauthorized", status_code=401)
+    return Response(
+        get_xmltv(LIVE_STREAMS, datetime.now(timezone.utc)),
+        media_type="application/xml",
+    )
 
 
 def _cat_name(category_id: str, categories: list[dict]) -> str:

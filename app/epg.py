@@ -404,3 +404,83 @@ def get_full_epg(epg_channel_id: str, now: datetime) -> list[dict]:
     start = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=4)
     items = _programmes_between(epg_channel_id, start, start + timedelta(days=8))
     return [_listing(epg_channel_id, item, now, False) for item in items]
+
+
+# ---------------------------------------------------------------------------
+# XMLTV (xmltv.php)
+# ---------------------------------------------------------------------------
+
+
+def _xmltv_time(moment: datetime) -> str:
+    return moment.strftime("%Y%m%d%H%M%S +0000")
+
+
+def get_xmltv(
+    channels: list[dict], now: datetime, days_back: int = 1, days_forward: int = 3
+) -> str:
+    """The whole guide as XMLTV, as an Xtream provider's `xmltv.php` serves it: a `<channel>`
+    per live stream (its `epg_channel_id`, which the M3U's `tvg-id` matches) and its
+    programmes from `days_back` days before today (UTC) to `days_forward` days after.
+    """
+    from xml.sax.saxutils import escape, quoteattr
+
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
+        days=days_back
+    )
+    end = start + timedelta(days=days_back + days_forward + 1)
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<!DOCTYPE tv SYSTEM "xmltv.dtd">',
+        '<tv generator-info-name="m3u-api-tester">',
+    ]
+    guided = [
+        channel
+        for channel in channels
+        if channel.get("epg_channel_id") in _EPG_SCHEDULES
+    ]
+    for channel in guided:
+        lines.append(f"  <channel id={quoteattr(channel['epg_channel_id'])}>")
+        lines.append(f"    <display-name>{escape(channel['name'])}</display-name>")
+        if channel.get("stream_icon"):
+            lines.append(f"    <icon src={quoteattr(channel['stream_icon'])} />")
+        lines.append("  </channel>")
+    for channel in guided:
+        epg_channel_id = channel["epg_channel_id"]
+        schedule = _EPG_SCHEDULES[epg_channel_id]
+        for _, index, programme_start, programme_end in _programmes_between(
+            epg_channel_id, start, end
+        ):
+            entry = schedule[index]
+            lines.append(
+                f'  <programme start="{_xmltv_time(programme_start)}" '
+                f'stop="{_xmltv_time(programme_end)}" channel={quoteattr(epg_channel_id)}>'
+            )
+            lines.append(f'    <title lang="en">{escape(entry["title"])}</title>')
+            if entry.get("subtitle"):
+                lines.append(
+                    f'    <sub-title lang="en">{escape(entry["subtitle"])}</sub-title>'
+                )
+            lines.append(f'    <desc lang="en">{escape(entry["description"])}</desc>')
+            if entry.get("year"):
+                lines.append(f"    <date>{entry['year']}</date>")
+            if entry.get("category"):
+                lines.append(
+                    f'    <category lang="en">{escape(entry["category"])}</category>'
+                )
+            if entry.get("icon"):
+                lines.append(f"    <icon src={quoteattr(entry['icon'])} />")
+            if entry.get("season") and entry.get("episode"):
+                season, episode = entry["season"], entry["episode"]
+                lines.append(
+                    f'    <episode-num system="xmltv_ns">{season - 1}.{episode - 1}.</episode-num>'
+                )
+                lines.append(
+                    f'    <episode-num system="onscreen">S{season:02d}E{episode:02d}</episode-num>'
+                )
+            if entry.get("rating"):
+                lines.append(
+                    f"    <rating><value>{escape(str(entry['rating']))}</value></rating>"
+                )
+            lines.append("  </programme>")
+    lines.append("</tv>")
+    return "\n".join(lines) + "\n"

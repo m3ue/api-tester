@@ -291,6 +291,38 @@ def test_get_m3u_unauth():
 # ---------------------------------------------------------------------------
 
 
+def test_xmltv_serves_the_guide_for_every_live_channel():
+    import xml.etree.ElementTree as ElementTree
+
+    r = client.get(f"/xmltv.php?username={VALID_USER}&password={VALID_PASS}")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/xml")
+    tv = ElementTree.fromstring(r.content)
+    channel_ids = {channel.get("id") for channel in tv.findall("channel")}
+    m3u = client.get(f"/get.php?username={VALID_USER}&password={VALID_PASS}").text
+    # Every channel the M3U lists has a guide under its tvg-id, so the editor maps them all
+    for line in m3u.splitlines():
+        if 'tvg-id="demo.' in line:
+            assert line.split('tvg-id="')[1].split('"')[0] in channel_ids
+    programmes = tv.findall("programme")
+    assert programmes
+    now = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    for channel_id in channel_ids:
+        on_now = [
+            p
+            for p in programmes
+            if p.get("channel") == channel_id
+            and p.get("start")[:14] <= now < p.get("stop")[:14]
+        ]
+        assert len(on_now) == 1, channel_id
+    assert tv.find("programme/episode-num[@system='xmltv_ns']") is not None
+
+
+def test_xmltv_requires_credentials():
+    assert client.get("/xmltv.php").status_code == 401
+    assert client.get("/xmltv.php?username=bad&password=wrong").status_code == 401
+
+
 def test_get_epg_batch():
     # Like m3u-editor: a whole day per call, `limit` ignored.
     r = client.get(f"{BASE}&action=get_epg_batch&stream_ids=101,201&limit=2")

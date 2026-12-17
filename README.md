@@ -57,7 +57,7 @@ Movies and series are listed **newest first**, and `added` follows the same orde
 - Movies: Animation, Classic Cinema, Action, Comedy, Sci-Fi, Horror, Short Films
 - Series: Animation, Comedy, Collections
 
-**EPG:** Generated from a looping schedule per channel, with variable-length programmes, so any date is populated. `get_epg_batch` returns a whole UTC day per call (`date`, default today) like m3u-editor. With `details=1`, the film channels (Open Movie Channel, Classic Cinema, Kids Zone) include artwork, category, year and season/episode numbers.
+**EPG:** Generated from a looping schedule per channel, with variable-length programmes, so any date is populated. `get_epg_batch` returns a whole UTC day per call (`date`, default today) like m3u-editor. With `details=1`, the film channels (Open Movie Channel, Classic Cinema, Kids Zone) include artwork, category, year and season/episode numbers. `/xmltv.php?username=...&password=...` serves the same guide as XMLTV (yesterday through three days ahead, UTC), keyed by each channel's `epg_channel_id`, so m3u-editor's auto-fetched provider EPG imports and maps every live channel.
 
 **Detail pages:** `get_vod_info` and `get_series_info` include a `cast_list` (with photos and characters) and `related` titles from the library, and tapping a cast member opens their filmography (`get_actor_filmography`).
 
